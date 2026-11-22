@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { ChatMessage, Character, MemoryEntry, ProviderSettings } from './types'
+import { rankMemories } from './memory-search'
 
 const KEY_STORAGE = 'aigpt.session.apiKey'
 const memorySchema = z.object({
