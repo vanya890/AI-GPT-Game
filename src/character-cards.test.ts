@@ -67,6 +67,8 @@ describe('Character card interchange', () => {
       },
     }
     const png = await exportCharacterPng(character)
+    const pngBytes = new Uint8Array(await png.arrayBuffer())
+    expect(new TextDecoder().decode(pngBytes.subarray(pngBytes.length - 8, pngBytes.length - 4))).toBe('IEND')
     const imported = await importCharacterFile(new File([png], 'roundtrip.png', { type: 'image/png' }))
     expect(imported.name).toBe('Мира')
     expect(imported.description).toBe('Инженер.')
