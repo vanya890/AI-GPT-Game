@@ -34,6 +34,7 @@ export default function App() {
   const characterFileRef = useRef<HTMLInputElement>(null)
   const backupFileRef = useRef<HTMLInputElement>(null)
   const lorebookFileRef = useRef<HTMLInputElement>(null)
+  const avatarFileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     void seedCharacters().then(() => db.characters.orderBy('createdAt').toArray()).then(setCharacters)
@@ -144,6 +145,33 @@ export default function App() {
     }
   }
 
+  async function handleAvatarImport(file?: File) {
+    if (!file || !activeCharacter) return
+    try {
+      if (file.size > 15 * 1024 * 1024) throw new Error('PNG-аватар не должен превышать 15 МБ.')
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const signature = [137, 80, 78, 71, 13, 10, 26, 10]
+      if (signature.some((value, index) => bytes[index] !== value)) throw new Error('Для PNG-карточки требуется настоящий PNG-файл.')
+      const avatarImage = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onerror = () => reject(new Error('Не удалось прочитать изображение.'))
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Не удалось прочитать изображение.'))
+        reader.readAsDataURL(file)
+      })
+      const current = activeCharacter.extensions?.importedCard
+      const importedCard = current && typeof current === 'object' ? current as Record<string, unknown> : { raw: {} }
+      const updated = { ...activeCharacter, extensions: { ...(activeCharacter.extensions ?? {}), importedCard: { ...importedCard, avatarImage } } }
+      await db.characters.put(updated)
+      setActiveCharacter(updated)
+      setCharacters((items) => items.map((item) => item.id === updated.id ? updated : item))
+      setError('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить PNG-аватар.')
+    } finally {
+      if (avatarFileRef.current) avatarFileRef.current.value = ''
+    }
+  }
+
   async function handleLorebookImport(file?: File) {
     if (!file || !activeCharacter) return
     try {
@@ -207,7 +235,7 @@ export default function App() {
             </div>)}
             {!characters.length && <p className="muted">Пока нет персонажей.</p>}
           </div>
-          <div className="sidebar-bottom"><input ref={characterFileRef} type="file" accept=".json,.png,.charx,.txt,application/json,image/png,text/plain" hidden onChange={(event) => void handleCharacterImport(event.target.files?.[0])} /><input ref={lorebookFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => void handleLorebookImport(event.target.files?.[0])} /><input ref={backupFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => void handleBackupImport(event.target.files?.[0])} /><div className="storage-card"><div className="storage-icon"><Shield size={17} /></div><div><strong>Локальное хранилище</strong><span>Данные остаются в браузере</span></div><Check size={16} className="green" /></div><button className="nav-item" onClick={() => characterFileRef.current?.click()}><Plus size={17} /> Импорт персонажа (JSON / PNG / CHARX / TXT)</button><button className="nav-item" onClick={() => void handleBackupExport()}><Shield size={17} /> Экспорт резервной копии</button><button className="nav-item" onClick={() => backupFileRef.current?.click()}><Activity size={17} /> Восстановить резервную копию</button>{activeCharacter && <><button className="nav-item" onClick={() => downloadBlob(exportCharacterCard(activeCharacter, "v2"), activeCharacter.name + ".v2.json")}><Bot size={17} /> Экспорт JSON V2</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterCard(activeCharacter, "v3"), activeCharacter.name + ".v3.json")}><Bot size={17} /> Экспорт JSON V3</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterCharx(activeCharacter), activeCharacter.name + ".charx")}><Bot size={17} /> Экспорт CHARX</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterText(activeCharacter), activeCharacter.name + ".txt")}><Bot size={17} /> Экспорт TXT</button><button className="nav-item" onClick={() => void exportCharacterPng(activeCharacter).then((blob) => downloadBlob(blob, activeCharacter.name + ".png")).catch((cause) => setError(cause instanceof Error ? cause.message : "Не удалось экспортировать PNG."))}><Bot size={17} /> Экспорт PNG-карточки</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterLorebook(activeCharacter), activeCharacter.name + ".lorebook.json")}><BookOpen size={17} /> Экспорт лорбука</button><button className="nav-item" onClick={() => lorebookFileRef.current?.click()}><BookOpen size={17} /> Импорт лорбука</button><button className="nav-item" onClick={() => setInspectorOpen(true)}><Eye size={17} /> Исследовать персонажа и память</button></>}<button className="nav-item" onClick={() => setSettingsOpen(true)}><Settings2 size={17} /> Подключение AI API</button></div>
+          <div className="sidebar-bottom"><input ref={characterFileRef} type="file" accept=".json,.png,.charx,.txt,application/json,image/png,text/plain" hidden onChange={(event) => void handleCharacterImport(event.target.files?.[0])} /><input ref={lorebookFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => void handleLorebookImport(event.target.files?.[0])} /><input ref={avatarFileRef} type="file" accept=".png,image/png" hidden onChange={(event) => void handleAvatarImport(event.target.files?.[0])} /><input ref={backupFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => void handleBackupImport(event.target.files?.[0])} /><div className="storage-card"><div className="storage-icon"><Shield size={17} /></div><div><strong>Локальное хранилище</strong><span>Данные остаются в браузере</span></div><Check size={16} className="green" /></div><button className="nav-item" onClick={() => characterFileRef.current?.click()}><Plus size={17} /> Импорт персонажа (JSON / PNG / CHARX / TXT)</button><button className="nav-item" onClick={() => void handleBackupExport()}><Shield size={17} /> Экспорт резервной копии</button><button className="nav-item" onClick={() => backupFileRef.current?.click()}><Activity size={17} /> Восстановить резервную копию</button>{activeCharacter && <><button className="nav-item" onClick={() => downloadBlob(exportCharacterCard(activeCharacter, "v2"), activeCharacter.name + ".v2.json")}><Bot size={17} /> Экспорт JSON V2</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterCard(activeCharacter, "v3"), activeCharacter.name + ".v3.json")}><Bot size={17} /> Экспорт JSON V3</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterCharx(activeCharacter), activeCharacter.name + ".charx")}><Bot size={17} /> Экспорт CHARX</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterText(activeCharacter), activeCharacter.name + ".txt")}><Bot size={17} /> Экспорт TXT</button><button className="nav-item" onClick={() => avatarFileRef.current?.click()}><Bot size={17} /> Загрузить PNG-аватар для карточки</button><button className="nav-item" onClick={() => void exportCharacterPng(activeCharacter).then((blob) => downloadBlob(blob, activeCharacter.name + ".png")).catch((cause) => setError(cause instanceof Error ? cause.message : "Не удалось экспортировать PNG."))}><Bot size={17} /> Экспорт PNG-карточки</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterLorebook(activeCharacter), activeCharacter.name + ".lorebook.json")}><BookOpen size={17} /> Экспорт лорбука</button><button className="nav-item" onClick={() => lorebookFileRef.current?.click()}><BookOpen size={17} /> Импорт лорбука</button><button className="nav-item" onClick={() => setInspectorOpen(true)}><Eye size={17} /> Исследовать персонажа и память</button></>}<button className="nav-item" onClick={() => setSettingsOpen(true)}><Settings2 size={17} /> Подключение AI API</button></div>
         </aside>
 
         <section className="chat-panel">
