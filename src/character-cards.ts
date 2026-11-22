@@ -116,17 +116,20 @@ function buildCard(character: Character, version: CardVersion): AnyRecord {
 
 function normalizeLorebookForCard(raw: unknown): AnyRecord {
   if (!isRecord(raw)) return { entries: [] }
-  if (Array.isArray(raw.entries)) return raw
-  if (isRecord(raw.entries)) {
-    return {
-      ...raw,
-      entries: Object.entries(raw.entries).map(([key, value], index) => ({
-        uid: Number.isFinite(Number(key)) ? Number(key) : index,
-        ...(isRecord(value) ? value : {}),
-      })),
-    }
+  const sourceEntries = Array.isArray(raw.entries)
+    ? raw.entries
+    : isRecord(raw.entries)
+      ? Object.entries(raw.entries).map(([key, value], index) => ({ uid: Number.isFinite(Number(key)) ? Number(key) : index, ...(isRecord(value) ? value : {}) }))
+      : []
+  return {
+    ...raw,
+    entries: sourceEntries.filter(isRecord).map((entry) => ({
+      ...entry,
+      keys: Array.isArray(entry.keys) ? entry.keys : Array.isArray(entry.key) ? entry.key : [],
+      secondary_keys: Array.isArray(entry.secondary_keys) ? entry.secondary_keys : Array.isArray(entry.keysecondary) ? entry.keysecondary : [],
+      enabled: typeof entry.enabled === 'boolean' ? entry.enabled : entry.disable !== true,
+    })),
   }
-  return { entries: [] }
 }
 
 export interface LorebookEntryView {
@@ -143,9 +146,7 @@ export function getLorebookEntries(character: Character): LorebookEntryView[] {
   const imported = originalData(character).character_book
   const raw = character.extensions?.lorebook ?? imported
   if (!isRecord(raw)) return []
-  const entries = Array.isArray(raw.entries)
-    ? raw.entries
-    : isRecord(raw.entries) ? Object.entries(raw.entries).map(([uid, entry]) => ({ uid: Number(uid), ...(isRecord(entry) ? entry : {}) })) : []
+  const entries = normalizeLorebookForCard(raw).entries as unknown[]
   return entries.filter(isRecord).map((entry, index) => ({
     uid: typeof entry.uid === 'number' ? entry.uid : index,
     keys: Array.isArray(entry.keys) ? entry.keys.filter((key): key is string => typeof key === 'string') : [],
