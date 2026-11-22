@@ -62,17 +62,21 @@ export default function App() {
     await db.conversations.update(activeConversation.id, { updatedAt: Date.now() })
     setBusy(true)
     try {
-      const reply = await generateReply(settings, activeCharacter, nextHistory.slice(-30), memories)
-      const assistantMessage: ChatMessage = { id: makeId(), conversationId: activeConversation.id, role: 'assistant', content: reply, createdAt: Date.now() }
+      const turn = await generateReply(settings, activeCharacter, nextHistory.slice(-40), memories)
+      const assistantMessage: ChatMessage = { id: makeId(), conversationId: activeConversation.id, role: 'assistant', content: turn.reply, createdAt: Date.now() }
       setMessages((current) => [...current, assistantMessage])
       await db.messages.add(assistantMessage)
-      const memory: MemoryEntry = {
-        id: makeId(), conversationId: activeConversation.id, characterId: activeCharacter.id,
-        content: `В разговоре игрок сказал: «${text.slice(0, 220)}». ${activeCharacter.name} ответил(а): «${reply.slice(0, 260)}».`,
-        kind: 'event', createdAt: Date.now(),
+      const known = new Set(memories.map((item) => item.content.trim().toLocaleLowerCase()))
+      const newMemories: MemoryEntry[] = turn.memories
+        .filter((item) => !known.has(item.content.trim().toLocaleLowerCase()))
+        .map((item) => ({
+          id: makeId(), conversationId: activeConversation.id, characterId: activeCharacter.id,
+          content: item.content, kind: item.kind, createdAt: Date.now(),
+        }))
+      if (newMemories.length) {
+        await db.memories.bulkAdd(newMemories)
+        setMemories((current) => [...current, ...newMemories])
       }
-      await db.memories.add(memory)
-      setMemories((current) => [...current, memory])
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось получить ответ от API.')
     } finally { setBusy(false) }
