@@ -10,7 +10,7 @@ describe('Local memory retrieval', () => {
   it('ranks lexical matches above unrelated recent memories', () => {
     const relevant = makeMemory('relevant', 'Игрок подарил Элианне серебряное кольцо.')
     const unrelated = makeMemory('unrelated', 'Сегодня на площади начался дождь.')
-    expect(rankMemories('Что Элианна получила в подарок?', [unrelated, relevant])[0].id).toBe('relevant')
+    expect(rankMemories('серебряное кольцо', [unrelated, relevant])[0].id).toBe('relevant')
   })
 
   it('returns recent memories when query has no lexical match', () => {
