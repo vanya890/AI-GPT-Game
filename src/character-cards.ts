@@ -187,11 +187,26 @@ export async function importCharacterFile(file: File): Promise<Character> {
   if (name.endsWith('.txt')) {
     const text = (await file.text()).replace(/^\uFEFF/, '').trim()
     if (!text) throw new Error('Текстовый файл пуст.')
-    const [firstLine, ...rest] = text.split(/\r?\n/)
-    const heading = firstLine.replace(/^#+\s*/, '').trim()
-    const nameMatch = heading.match(/^(?:name|имя)\s*:\s*(.+)$/i)
-    const description = rest.join('\n').replace(/^(?:description|описание)\s*:\s*/i, '').trim()
-    return normalizeCharacter({ name: nameMatch?.[1] ?? heading, description, personality: '', scenario: '', first_mes: '' })
+    const sections: Record<string, string[]> = {}
+    let current = ''
+    for (const line of text.split(/\r?\n/)) {
+      const heading = line.match(/^\s*(name|role|description|personality|scenario|first message)\s*:\s*$/i)
+      const inline = line.match(/^\s*(name|role)\s*:\s*(.+)$/i)
+      if (inline) { sections[inline[1].toLowerCase()] = [inline[2]]; current = ''; continue }
+      if (heading) { current = heading[1].toLowerCase(); sections[current] = []; continue }
+      if (current) sections[current].push(line)
+    }
+    const firstLine = text.split(/\r?\n/)[0].replace(/^#+\s*/, '').trim()
+    const nameMatch = firstLine.match(/^name\s*:\s*(.+)$/i)
+    const value = (key: string) => (sections[key] ?? []).join('\n').trim()
+    return normalizeCharacter({
+      name: value('name') || nameMatch?.[1] || firstLine,
+      role: value('role') || 'Персонаж',
+      description: value('description'),
+      personality: value('personality'),
+      scenario: value('scenario'),
+      first_mes: value('first message'),
+    })
   }
   if (name.endsWith('.json') || file.type === 'application/json' || file.type === 'text/json') {
     return normalizeCharacter(parseJson(await file.text()))
@@ -402,7 +417,7 @@ export function exportCharacterLorebook(character: Character): Blob {
       extensions: isRecord(entry.extensions) ? entry.extensions : {},
     }
   }
-  return new Blob([JSON.stringify({ entries }, null, 2)], { type: 'application/json' })
+  return new Blob([JSON.stringify({ ...book, entries }, null, 2)], { type: 'application/json' })
 }
 
 export function attachLorebook(character: Character, lorebook: unknown): Character {
