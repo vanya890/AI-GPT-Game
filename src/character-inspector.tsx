@@ -31,7 +31,7 @@ export function CharacterInspector({ character, memories, messages, model, baseU
     return (root.data && typeof root.data === 'object' ? root.data : root) as Record<string, unknown>
   }, [character])
   const latestPrompt = [...messages].reverse().find((message) => message.role === 'user')?.content ?? ''
-  const relevant = rankMemories(latestPrompt, memories, 8)
+  const relevant = rankMemories(latestPrompt, memories, 12)
   const factCount = memories.filter((memory) => memory.kind === 'fact').length
   const eventCount = memories.length - factCount
   const tabs: { id: Tab; label: string; icon: typeof UserRound }[] = [
@@ -56,6 +56,7 @@ export function CharacterInspector({ character, memories, messages, model, baseU
           <div className="inspector-section-title">Исходные данные карточки</div>
           <div className="inspector-grid"><Field label="Пример диалога" value={typeof data.mes_example === 'string' ? data.mes_example : ''}/><Field label="Системная инструкция" value={typeof data.system_prompt === 'string' ? data.system_prompt : ''}/><Field label="Инструкции после истории" value={typeof data.post_history_instructions === 'string' ? data.post_history_instructions : ''}/><Field label="Заметки автора" value={typeof data.creator_notes === 'string' ? data.creator_notes : ''}/></div>
           <div className="inspector-tags">{(Array.isArray(data.tags) ? data.tags : []).filter((tag): tag is string => typeof tag === 'string').map((tag) => <span key={tag}>{tag}</span>)}</div>
+          <details className="inspector-raw"><summary>Показать полный исходный JSON карточки</summary><pre>{JSON.stringify(data, null, 2)}</pre></details>
         </>}
         {tab === 'memory' && <>
           <div className="inspector-metrics"><div><strong>{memories.length}</strong><span>Всего воспоминаний</span></div><div><strong>{eventCount}</strong><span>События</span></div><div><strong>{factCount}</strong><span>Факты</span></div></div>
