@@ -330,7 +330,7 @@ export async function exportCharacterPng(character: Character): Promise<Blob> {
     if (offset + 12 + length > source.length) throw new Error('Исходный PNG повреждён.')
     const chunk = source.subarray(offset, offset + 12 + length)
     if (type === 'IEND') {
-      parts.push(pngChunk('tEXt', metadataV2), pngChunk('tEXt', metadataV3))
+      parts.push(pngChunk('tEXt', metadataV2), pngChunk('tEXt', metadataV3), chunk)
       inserted = true
     } else {
       const metadataChunk = ['tEXt', 'zTXt', 'iTXt'].includes(type)
