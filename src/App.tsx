@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, ArrowLeft, Bot, Check, ChevronDown, CircleHelp, Compass, MessageCircle, Plus, Send, Settings2, Shield, Sparkles, Trash2, UserRound, X } from 'lucide-react'
+import { Activity, ArrowLeft, BookOpen, Bot, Check, ChevronDown, CircleHelp, Compass, Eye, MessageCircle, Plus, Send, Settings2, Shield, Sparkles, Trash2, UserRound, X } from 'lucide-react'
 import { db, seedCharacters } from './db'
 import { exportBackup, importBackup } from './backup'
-import { exportCharacterCard, importCharacterFile } from './character-cards'
+import { attachLorebook, exportCharacterCard, exportCharacterCharx, exportCharacterLorebook, exportCharacterPng, exportCharacterText, importCharacterFile, importLorebookFile } from './character-cards'
+import { CharacterInspector } from './character-inspector'
+import { CharacterAvatar } from './character-avatar'
 import { generateReply, getSessionApiKey, setSessionApiKey } from './ai'
 import type { Character, ChatMessage, Conversation, MemoryEntry, ProviderSettings } from './types'
 
@@ -26,10 +28,13 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [mobileChat, setMobileChat] = useState(false)
+  const [inspectorOpen, setInspectorOpen] = useState(false)
   const [newCharacter, setNewCharacter] = useState({ name: '', role: '', description: '', personality: '', scenario: '', greeting: '' })
   const bottomRef = useRef<HTMLDivElement>(null)
   const characterFileRef = useRef<HTMLInputElement>(null)
   const backupFileRef = useRef<HTMLInputElement>(null)
+  const lorebookFileRef = useRef<HTMLInputElement>(null)
+  const avatarFileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     void seedCharacters().then(() => db.characters.orderBy('createdAt').toArray()).then(setCharacters)
@@ -140,6 +145,49 @@ export default function App() {
     }
   }
 
+  async function handleAvatarImport(file?: File) {
+    if (!file || !activeCharacter) return
+    try {
+      if (file.size > 15 * 1024 * 1024) throw new Error('PNG-аватар не должен превышать 15 МБ.')
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const signature = [137, 80, 78, 71, 13, 10, 26, 10]
+      if (signature.some((value, index) => bytes[index] !== value)) throw new Error('Для PNG-карточки требуется настоящий PNG-файл.')
+      const avatarImage = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onerror = () => reject(new Error('Не удалось прочитать изображение.'))
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Не удалось прочитать изображение.'))
+        reader.readAsDataURL(file)
+      })
+      const current = activeCharacter.extensions?.importedCard
+      const importedCard = current && typeof current === 'object' ? current as Record<string, unknown> : { raw: {} }
+      const updated = { ...activeCharacter, extensions: { ...(activeCharacter.extensions ?? {}), importedCard: { ...importedCard, avatarImage } } }
+      await db.characters.put(updated)
+      setActiveCharacter(updated)
+      setCharacters((items) => items.map((item) => item.id === updated.id ? updated : item))
+      setError('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить PNG-аватар.')
+    } finally {
+      if (avatarFileRef.current) avatarFileRef.current.value = ''
+    }
+  }
+
+  async function handleLorebookImport(file?: File) {
+    if (!file || !activeCharacter) return
+    try {
+      const lorebook = await importLorebookFile(file)
+      const updated = attachLorebook(activeCharacter, lorebook)
+      await db.characters.put(updated)
+      setActiveCharacter(updated)
+      setCharacters((current) => current.map((item) => item.id === updated.id ? updated : item))
+      setError('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось импортировать лорбук.')
+    } finally {
+      if (lorebookFileRef.current) lorebookFileRef.current.value = ''
+    }
+  }
+
   async function handleBackupImport(file?: File) {
     if (!file) return
     try {
@@ -182,23 +230,23 @@ export default function App() {
           <button className="nav-item selected"><Compass size={17} /> Каталог персонажей <span>{characters.length}</span></button>
           <div className="character-list">
             {characters.map((character) => <div className={`character-card ${activeCharacter?.id === character.id ? 'active' : ''}`} key={character.id}>
-              <button className="character-select" onClick={() => void openCharacter(character)}><div className="avatar">{character.avatar}</div><div className="character-info"><strong>{character.name}</strong><span>{character.role}</span><small>{character.description}</small></div></button>
+              <button className="character-select" onClick={() => void openCharacter(character)}><CharacterAvatar character={character} className="avatar"/><div className="character-info"><strong>{character.name}</strong><span>{character.role}</span><small>{character.description}</small></div></button>
               <button className="delete-character" onClick={() => void removeCharacter(character)} aria-label={`Удалить ${character.name}`}><Trash2 size={14} /></button>
             </div>)}
             {!characters.length && <p className="muted">Пока нет персонажей.</p>}
           </div>
-          <div className="sidebar-bottom"><input ref={characterFileRef} type="file" accept=".json,.png,application/json,image/png" hidden onChange={(event) => void handleCharacterImport(event.target.files?.[0])} /><input ref={backupFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => void handleBackupImport(event.target.files?.[0])} /><div className="storage-card"><div className="storage-icon"><Shield size={17} /></div><div><strong>Локальное хранилище</strong><span>Данные остаются в браузере</span></div><Check size={16} className="green" /></div><button className="nav-item" onClick={() => characterFileRef.current?.click()}><Plus size={17} /> Импорт персонажа (JSON / PNG)</button><button className="nav-item" onClick={() => void handleBackupExport()}><Shield size={17} /> Экспорт резервной копии</button><button className="nav-item" onClick={() => backupFileRef.current?.click()}><Activity size={17} /> Восстановить резервную копию</button>{activeCharacter && <button className="nav-item" onClick={() => downloadBlob(exportCharacterCard(activeCharacter), `${activeCharacter.name.replace(/[^\p{L}\p{N}-]+/gu, "_")}.json`)}><Bot size={17} /> Экспорт карточки персонажа</button>}<button className="nav-item" onClick={() => setSettingsOpen(true)}><Settings2 size={17} /> Подключение AI API</button></div>
+          <div className="sidebar-bottom"><input ref={characterFileRef} type="file" accept=".json,.png,.charx,.txt,application/json,image/png,text/plain" hidden onChange={(event) => void handleCharacterImport(event.target.files?.[0])} /><input ref={lorebookFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => void handleLorebookImport(event.target.files?.[0])} /><input ref={avatarFileRef} type="file" accept=".png,image/png" hidden onChange={(event) => void handleAvatarImport(event.target.files?.[0])} /><input ref={backupFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => void handleBackupImport(event.target.files?.[0])} /><div className="storage-card"><div className="storage-icon"><Shield size={17} /></div><div><strong>Локальное хранилище</strong><span>Данные остаются в браузере</span></div><Check size={16} className="green" /></div><button className="nav-item" onClick={() => characterFileRef.current?.click()}><Plus size={17} /> Импорт персонажа (JSON / PNG / CHARX / TXT)</button><button className="nav-item" onClick={() => void handleBackupExport()}><Shield size={17} /> Экспорт резервной копии</button><button className="nav-item" onClick={() => backupFileRef.current?.click()}><Activity size={17} /> Восстановить резервную копию</button>{activeCharacter && <><button className="nav-item" onClick={() => downloadBlob(exportCharacterCard(activeCharacter, "v2"), activeCharacter.name + ".v2.json")}><Bot size={17} /> Экспорт JSON V2</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterCard(activeCharacter, "v3"), activeCharacter.name + ".v3.json")}><Bot size={17} /> Экспорт JSON V3</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterCharx(activeCharacter), activeCharacter.name + ".charx")}><Bot size={17} /> Экспорт CHARX</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterText(activeCharacter), activeCharacter.name + ".txt")}><Bot size={17} /> Экспорт TXT</button><button className="nav-item" onClick={() => avatarFileRef.current?.click()}><Bot size={17} /> Загрузить PNG-аватар для карточки</button><button className="nav-item" onClick={() => void exportCharacterPng(activeCharacter).then((blob) => downloadBlob(blob, activeCharacter.name + ".png")).catch((cause) => setError(cause instanceof Error ? cause.message : "Не удалось экспортировать PNG."))}><Bot size={17} /> Экспорт PNG-карточки</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterLorebook(activeCharacter), activeCharacter.name + ".lorebook.json")}><BookOpen size={17} /> Экспорт лорбука</button><button className="nav-item" onClick={() => lorebookFileRef.current?.click()}><BookOpen size={17} /> Импорт лорбука</button><button className="nav-item" onClick={() => setInspectorOpen(true)}><Eye size={17} /> Исследовать персонажа и память</button></>}<button className="nav-item" onClick={() => setSettingsOpen(true)}><Settings2 size={17} /> Подключение AI API</button></div>
         </aside>
 
         <section className="chat-panel">
           {!activeCharacter ? <div className="welcome-screen"><div className="welcome-orb"><Sparkles size={30} /></div><span className="eyebrow">A WORLD THAT REMEMBERS</span><h1>Твоя история.<br /><em>Твои правила.</em></h1><p>Выбери персонажа, чтобы начать диалог. Его характер и воспоминания будут формировать вашу общую историю.</p><button className="primary-button" onClick={() => setCreateOpen(true)}><Plus size={17} /> Создать персонажа</button><div className="feature-row"><span><MessageCircle size={15} /> Живые диалоги</span><span><Activity size={15} /> Память событий</span><span><Shield size={15} /> Локальные данные</span></div></div> :
           <>
-            <div className="chat-header"><button className="back-button" onClick={() => setMobileChat(false)}><ArrowLeft size={18} /></button><div className="avatar large">{activeCharacter.avatar}</div><div className="chat-person"><strong>{activeCharacter.name}</strong><span><i /> {activeCharacter.role}</span></div><div className="chat-header-actions"><span className="memory-indicator"><Activity size={14} /> {memories.length} воспоминаний</span><button className="icon-button" onClick={() => setSettingsOpen(true)}><Settings2 size={18} /></button></div></div>
+            <div className="chat-header"><button className="back-button" onClick={() => setMobileChat(false)}><ArrowLeft size={18} /></button><CharacterAvatar character={activeCharacter} className="avatar large"/><div className="chat-person"><strong>{activeCharacter.name}</strong><span><i /> {activeCharacter.role}</span></div><div className="chat-header-actions"><span className="memory-indicator"><Activity size={14} /> {memories.length} воспоминаний</span><button className="icon-button" onClick={() => setInspectorOpen(true)} aria-label="Исследовать персонажа"><Eye size={18}/></button><button className="icon-button" onClick={() => setSettingsOpen(true)}><Settings2 size={18} /></button></div></div>
             <div className="scene-banner"><span>ТЕКУЩАЯ СЦЕНА</span><p>{activeCharacter.scenario}</p></div>
             <div className="messages">
-              {messages.length === 0 && <div className="first-message"><div className="avatar">{activeCharacter.avatar}</div><strong>{activeCharacter.name}</strong><p>{activeCharacter.greeting}</p></div>}
-              {messages.map((message) => <div className={`message-row ${message.role === 'user' ? 'mine' : ''}`} key={message.id}>{message.role === 'assistant' && <div className="message-avatar">{activeCharacter.avatar}</div>}<div className="message-bubble"><span>{message.role === 'user' ? 'ТЫ' : activeCharacter.name.toUpperCase()}</span><p>{message.content}</p></div>{message.role === 'user' && <div className="message-avatar user-avatar"><UserRound size={16} /></div>}</div>)}
-              {busy && <div className="message-row"><div className="message-avatar">{activeCharacter.avatar}</div><div className="typing"><i /><i /><i /></div></div>}
+              {messages.length === 0 && <div className="first-message"><CharacterAvatar character={activeCharacter} className="avatar"/><strong>{activeCharacter.name}</strong><p>{activeCharacter.greeting}</p></div>}
+              {messages.map((message) => <div className={`message-row ${message.role === 'user' ? 'mine' : ''}`} key={message.id}>{message.role === 'assistant' && <CharacterAvatar character={activeCharacter} className="message-avatar"/>}<div className="message-bubble"><span>{message.role === 'user' ? 'ТЫ' : activeCharacter.name.toUpperCase()}</span><p>{message.content}</p></div>{message.role === 'user' && <div className="message-avatar user-avatar"><UserRound size={16} /></div>}</div>)}
+              {busy && <div className="message-row"><CharacterAvatar character={activeCharacter} className="message-avatar"/><div className="typing"><i /><i /><i /></div></div>}
               <div ref={bottomRef} />
             </div>
             {error && <div className="error-banner"><CircleHelp size={16} /><span>{error}</span><button onClick={() => setError('')}><X size={15} /></button></div>}
@@ -207,6 +255,8 @@ export default function App() {
         </section>
         <aside className="right-panel"><div className="right-title"><span className="eyebrow">WORLD STATUS</span><h3>Панель истории</h3></div><div className="right-card"><div className="right-card-icon"><Activity size={18} /></div><div><strong>Память персонажа</strong><span>{memories.length} сохранённых событий</span></div></div><div className="right-card"><div className="right-card-icon"><MessageCircle size={18} /></div><div><strong>Текущий диалог</strong><span>{messages.length} сообщений</span></div></div><div className="right-card"><div className="right-card-icon"><Bot size={18} /></div><div><strong>AI-провайдер</strong><span>{settings.model}</span></div></div><div className="memory-preview"><span className="eyebrow">RECENT MEMORIES</span>{memories.slice(-4).reverse().map((memory) => <div className="memory-item" key={memory.id}><i /><p>{memory.content.slice(0, 105)}{memory.content.length > 105 ? '…' : ''}</p></div>)}{!memories.length && <p className="muted">Здесь появятся воспоминания о ваших разговорах.</p>}</div><div className="right-footer"><Shield size={14} /> Данные хранятся в IndexedDB</div></aside>
       </main>
+
+      {inspectorOpen && activeCharacter && <CharacterInspector character={activeCharacter} memories={memories} messages={messages} model={settings.model} baseUrl={settings.baseUrl} onClose={() => setInspectorOpen(false)} />}
 
       {settingsOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false) }}><section className="modal"><div className="modal-heading"><div><span className="eyebrow">MODEL CONNECTION</span><h2>Настройки API</h2></div><button className="icon-button" onClick={() => setSettingsOpen(false)}><X size={19} /></button></div><label>Base URL<input value={settings.baseUrl} onChange={(event) => setSettings({ ...settings, baseUrl: event.target.value })} placeholder="https://api.example.com/v1" /></label><label>Модель<input value={settings.model} onChange={(event) => setSettings({ ...settings, model: event.target.value })} placeholder="model-name" /></label><label>API Key<input type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="sk-..." autoComplete="off" /></label><div className="security-note"><Shield size={16} /><p>Ключ хранится в sessionStorage только до закрытия вкладки. Запросы отправляются напрямую из браузера к вашему endpoint. Используйте только доверенный API и учитывайте CORS.</p></div><div className="modal-actions"><button className="secondary-button" onClick={() => { setApiKey(''); setSessionApiKey('') }}>Очистить ключ</button><button className="primary-button" onClick={saveApiSettings}><Check size={16} /> Сохранить</button></div></section></div>}
 
