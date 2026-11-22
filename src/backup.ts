@@ -33,15 +33,28 @@ export async function importBackup(file: File): Promise<void> {
   const parsed = backupSchema.safeParse(raw)
   if (!parsed.success) throw new Error('Неподдерживаемая или повреждённая резервная копия.')
   const data = parsed.data
-  const characters = z.array(z.object({ id: z.string(), name: z.string() }).passthrough()).parse(data.characters) as Character[]
-  const conversations = z.array(z.object({ id: z.string(), characterId: z.string() }).passthrough()).parse(data.conversations) as Conversation[]
-  const messages = z.array(z.object({ id: z.string(), conversationId: z.string(), role: z.enum(['system', 'user', 'assistant']), content: z.string() }).passthrough()).parse(data.messages) as ChatMessage[]
-  const memories = z.array(z.object({ id: z.string(), characterId: z.string(), conversationId: z.string(), content: z.string(), kind: z.enum(['event', 'fact']) }).passthrough()).parse(data.memories) as MemoryEntry[]
+  const characters = z.array(z.object({
+    id: z.string().min(1), name: z.string().min(1), role: z.string(), description: z.string(),
+    personality: z.string(), scenario: z.string(), greeting: z.string(), avatar: z.string(),
+    createdAt: z.number(), extensions: z.record(z.unknown()).optional(),
+  }).passthrough()).parse(data.characters) as Character[]
+  const conversations = z.array(z.object({
+    id: z.string().min(1), characterId: z.string().min(1), title: z.string(), updatedAt: z.number(),
+  }).passthrough()).parse(data.conversations) as Conversation[]
+  const messages = z.array(z.object({
+    id: z.string().min(1), conversationId: z.string().min(1),
+    role: z.enum(['system', 'user', 'assistant']), content: z.string(), createdAt: z.number(),
+  }).passthrough()).parse(data.messages) as ChatMessage[]
+  const memories = z.array(z.object({
+    id: z.string().min(1), characterId: z.string().min(1), conversationId: z.string().min(1),
+    content: z.string(), kind: z.enum(['event', 'fact']), createdAt: z.number(),
+  }).passthrough()).parse(data.memories) as MemoryEntry[]
   const characterIds = new Set(characters.map((item) => item.id))
   const conversationIds = new Set(conversations.map((item) => item.id))
+  const conversationsById = new Map(conversations.map((item) => [item.id, item]))
   if (conversations.some((item) => !characterIds.has(item.characterId))) throw new Error('Резервная копия содержит диалог без персонажа.')
   if (messages.some((item) => !conversationIds.has(item.conversationId))) throw new Error('Резервная копия содержит сообщение без диалога.')
-  if (memories.some((item) => !conversationIds.has(item.conversationId) || !characterIds.has(item.characterId))) throw new Error('Резервная копия содержит воспоминание с отсутствующей связью.')
+  if (memories.some((item) => !conversationIds.has(item.conversationId) || !characterIds.has(item.characterId) || conversationsById.get(item.conversationId)?.characterId !== item.characterId)) throw new Error('Резервная копия содержит воспоминание с отсутствующей или противоречивой связью.')
   // Validate everything before touching the existing database, then replace atomically.
   await db.transaction('rw', db.characters, db.conversations, db.messages, db.memories, async () => {
     await db.characters.clear()
