@@ -1,0 +1,216 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Activity, ArrowLeft, Bot, Check, ChevronDown, CircleHelp, Compass, MessageCircle, Plus, Send, Settings2, Shield, Sparkles, Trash2, UserRound, X } from 'lucide-react'
+import { db, seedCharacters } from './db'
+import { exportBackup, importBackup } from './backup'
+import { exportCharacterCard, importCharacterFile } from './character-cards'
+import { generateReply, getSessionApiKey, setSessionApiKey } from './ai'
+import type { Character, ChatMessage, Conversation, MemoryEntry, ProviderSettings } from './types'
+
+const defaultSettings: ProviderSettings = { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' }
+const makeId = () => crypto.randomUUID()
+
+export default function App() {
+  const [characters, setCharacters] = useState<Character[]>([])
+  const [activeCharacter, setActiveCharacter] = useState<Character | null>(null)
+  const [conversation, setConversation] = useState<Conversation | null>(null)
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [memories, setMemories] = useState<MemoryEntry[]>([])
+  const [settings, setSettings] = useState<ProviderSettings>(() => {
+    try { return { ...defaultSettings, ...JSON.parse(localStorage.getItem('aigpt.provider') ?? '{}') } }
+    catch { return defaultSettings }
+  })
+  const [apiKey, setApiKey] = useState(getSessionApiKey)
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [mobileChat, setMobileChat] = useState(false)
+  const [newCharacter, setNewCharacter] = useState({ name: '', role: '', description: '', personality: '', scenario: '', greeting: '' })
+  const bottomRef = useRef<HTMLDivElement>(null)
+  const characterFileRef = useRef<HTMLInputElement>(null)
+  const backupFileRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    void seedCharacters().then(() => db.characters.orderBy('createdAt').toArray()).then(setCharacters)
+  }, [])
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, busy])
+  useEffect(() => { localStorage.setItem('aigpt.provider', JSON.stringify(settings)) }, [settings])
+
+  const activeConversation = useMemo(() => conversation, [conversation])
+
+  async function openCharacter(character: Character) {
+    setActiveCharacter(character)
+    setMobileChat(true)
+    setError('')
+    const existing = await db.conversations.where('characterId').equals(character.id).first()
+    const current = existing ?? { id: makeId(), characterId: character.id, title: 'Новая история', updatedAt: Date.now() }
+    if (!existing) await db.conversations.add(current)
+    setConversation(current)
+    const history = await db.messages.where('conversationId').equals(current.id).sortBy('createdAt')
+    setMessages(history)
+    const memory = await db.memories.where('characterId').equals(character.id).sortBy('createdAt')
+    setMemories(memory)
+  }
+
+  async function sendMessage() {
+    if (!draft.trim() || !activeCharacter || !activeConversation || busy) return
+    const text = draft.trim()
+    setDraft('')
+    setError('')
+    const userMessage: ChatMessage = { id: makeId(), conversationId: activeConversation.id, role: 'user', content: text, createdAt: Date.now() }
+    const nextHistory = [...messages, userMessage]
+    setMessages(nextHistory)
+    await db.messages.add(userMessage)
+    await db.conversations.update(activeConversation.id, { updatedAt: Date.now() })
+    setBusy(true)
+    try {
+      const turn = await generateReply(settings, activeCharacter, nextHistory.slice(-40), memories)
+      const assistantMessage: ChatMessage = { id: makeId(), conversationId: activeConversation.id, role: 'assistant', content: turn.reply, createdAt: Date.now() }
+      setMessages((current) => [...current, assistantMessage])
+      await db.messages.add(assistantMessage)
+      const known = new Set(memories.map((item) => item.content.trim().toLocaleLowerCase()))
+      const newMemories: MemoryEntry[] = turn.memories
+        .filter((item) => !known.has(item.content.trim().toLocaleLowerCase()))
+        .map((item) => ({
+          id: makeId(), conversationId: activeConversation.id, characterId: activeCharacter.id,
+          content: item.content, kind: item.kind, createdAt: Date.now(),
+        }))
+      if (newMemories.length) {
+        await db.memories.bulkAdd(newMemories)
+        setMemories((current) => [...current, ...newMemories])
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось получить ответ от API.')
+    } finally { setBusy(false) }
+  }
+
+  async function createCharacter() {
+    if (!newCharacter.name.trim()) return
+    const character: Character = {
+      ...newCharacter, id: makeId(), avatar: '✨', createdAt: Date.now(),
+      role: newCharacter.role || 'Персонаж', description: newCharacter.description || 'Новый персонаж.',
+      personality: newCharacter.personality || 'Самостоятельная личность, реагирующая на происходящее.',
+      scenario: newCharacter.scenario || 'Первая встреча с игроком.', greeting: newCharacter.greeting || 'Привет. Кто ты?',
+    }
+    await db.characters.add(character)
+    setCharacters((current) => [...current, character])
+    setCreateOpen(false)
+    setNewCharacter({ name: '', role: '', description: '', personality: '', scenario: '', greeting: '' })
+  }
+
+  async function removeCharacter(character: Character) {
+    if (!confirm(`Удалить персонажа «${character.name}» и его локальные диалоги?`)) return
+    const chats = await db.conversations.where('characterId').equals(character.id).toArray()
+    await db.transaction('rw', db.characters, db.conversations, db.messages, db.memories, async () => {
+      await db.characters.delete(character.id)
+      for (const chat of chats) {
+        await db.messages.where('conversationId').equals(chat.id).delete()
+        await db.memories.where('conversationId').equals(chat.id).delete()
+        await db.conversations.delete(chat.id)
+      }
+    })
+    setCharacters((current) => current.filter((item) => item.id !== character.id))
+    if (activeCharacter?.id === character.id) {
+      setActiveCharacter(null); setConversation(null); setMessages([]); setMobileChat(false)
+    }
+  }
+
+  function downloadBlob(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = filename
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
+  async function handleCharacterImport(file?: File) {
+    if (!file) return
+    try {
+      const character = await importCharacterFile(file)
+      await db.characters.add(character)
+      setCharacters((current) => [...current, character])
+      setError('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось импортировать карточку.')
+    } finally {
+      if (characterFileRef.current) characterFileRef.current.value = ''
+    }
+  }
+
+  async function handleBackupImport(file?: File) {
+    if (!file) return
+    try {
+      if (!confirm('Восстановление заменит все текущие локальные данные. Продолжить?')) return
+      await importBackup(file)
+      setActiveCharacter(null)
+      setConversation(null)
+      setMessages([])
+      setMemories([])
+      setMobileChat(false)
+      setCharacters(await db.characters.orderBy('createdAt').toArray())
+      setError('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось восстановить резервную копию.')
+    } finally {
+      if (backupFileRef.current) backupFileRef.current.value = ''
+    }
+  }
+
+  async function handleBackupExport() {
+    try { downloadBlob(await exportBackup(), `ai-gpt-game-backup-${new Date().toISOString().slice(0, 10)}.json`) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Не удалось создать резервную копию.') }
+  }
+
+  function saveApiSettings() {
+    localStorage.setItem('aigpt.provider', JSON.stringify(settings))
+    setSessionApiKey(apiKey)
+    setSettingsOpen(false)
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand"><div className="brand-mark"><Sparkles size={19} /></div><div><strong>MYTHOS</strong><span>AI ROLEPLAY ENGINE</span></div></div>
+        <div className="topbar-right"><span className="local-badge"><span /> LOCAL SAVE</span><button className="icon-button" onClick={() => setSettingsOpen(true)} aria-label="Настройки API"><Settings2 size={19} /></button><div className="profile-dot">U</div></div>
+      </header>
+      <main className={`workspace ${mobileChat ? 'chat-open' : ''}`}>
+        <aside className="sidebar">
+          <div className="section-heading"><div><span className="eyebrow">YOUR UNIVERSE</span><h2>Персонажи</h2></div><button className="add-button" onClick={() => setCreateOpen(true)} aria-label="Создать персонажа"><Plus size={18} /></button></div>
+          <button className="nav-item selected"><Compass size={17} /> Каталог персонажей <span>{characters.length}</span></button>
+          <div className="character-list">
+            {characters.map((character) => <div className={`character-card ${activeCharacter?.id === character.id ? 'active' : ''}`} key={character.id}>
+              <button className="character-select" onClick={() => void openCharacter(character)}><div className="avatar">{character.avatar}</div><div className="character-info"><strong>{character.name}</strong><span>{character.role}</span><small>{character.description}</small></div></button>
+              <button className="delete-character" onClick={() => void removeCharacter(character)} aria-label={`Удалить ${character.name}`}><Trash2 size={14} /></button>
+            </div>)}
+            {!characters.length && <p className="muted">Пока нет персонажей.</p>}
+          </div>
+          <div className="sidebar-bottom"><input ref={characterFileRef} type="file" accept=".json,.png,application/json,image/png" hidden onChange={(event) => void handleCharacterImport(event.target.files?.[0])} /><input ref={backupFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => void handleBackupImport(event.target.files?.[0])} /><div className="storage-card"><div className="storage-icon"><Shield size={17} /></div><div><strong>Локальное хранилище</strong><span>Данные остаются в браузере</span></div><Check size={16} className="green" /></div><button className="nav-item" onClick={() => characterFileRef.current?.click()}><Plus size={17} /> Импорт персонажа (JSON / PNG)</button><button className="nav-item" onClick={() => void handleBackupExport()}><Shield size={17} /> Экспорт резервной копии</button><button className="nav-item" onClick={() => backupFileRef.current?.click()}><Activity size={17} /> Восстановить резервную копию</button>{activeCharacter && <button className="nav-item" onClick={() => downloadBlob(exportCharacterCard(activeCharacter), `${activeCharacter.name.replace(/[^\p{L}\p{N}-]+/gu, "_")}.json`)}><Bot size={17} /> Экспорт карточки персонажа</button>}<button className="nav-item" onClick={() => setSettingsOpen(true)}><Settings2 size={17} /> Подключение AI API</button></div>
+        </aside>
+
+        <section className="chat-panel">
+          {!activeCharacter ? <div className="welcome-screen"><div className="welcome-orb"><Sparkles size={30} /></div><span className="eyebrow">A WORLD THAT REMEMBERS</span><h1>Твоя история.<br /><em>Твои правила.</em></h1><p>Выбери персонажа, чтобы начать диалог. Его характер и воспоминания будут формировать вашу общую историю.</p><button className="primary-button" onClick={() => setCreateOpen(true)}><Plus size={17} /> Создать персонажа</button><div className="feature-row"><span><MessageCircle size={15} /> Живые диалоги</span><span><Activity size={15} /> Память событий</span><span><Shield size={15} /> Локальные данные</span></div></div> :
+          <>
+            <div className="chat-header"><button className="back-button" onClick={() => setMobileChat(false)}><ArrowLeft size={18} /></button><div className="avatar large">{activeCharacter.avatar}</div><div className="chat-person"><strong>{activeCharacter.name}</strong><span><i /> {activeCharacter.role}</span></div><div className="chat-header-actions"><span className="memory-indicator"><Activity size={14} /> {memories.length} воспоминаний</span><button className="icon-button" onClick={() => setSettingsOpen(true)}><Settings2 size={18} /></button></div></div>
+            <div className="scene-banner"><span>ТЕКУЩАЯ СЦЕНА</span><p>{activeCharacter.scenario}</p></div>
+            <div className="messages">
+              {messages.length === 0 && <div className="first-message"><div className="avatar">{activeCharacter.avatar}</div><strong>{activeCharacter.name}</strong><p>{activeCharacter.greeting}</p></div>}
+              {messages.map((message) => <div className={`message-row ${message.role === 'user' ? 'mine' : ''}`} key={message.id}>{message.role === 'assistant' && <div className="message-avatar">{activeCharacter.avatar}</div>}<div className="message-bubble"><span>{message.role === 'user' ? 'ТЫ' : activeCharacter.name.toUpperCase()}</span><p>{message.content}</p></div>{message.role === 'user' && <div className="message-avatar user-avatar"><UserRound size={16} /></div>}</div>)}
+              {busy && <div className="message-row"><div className="message-avatar">{activeCharacter.avatar}</div><div className="typing"><i /><i /><i /></div></div>}
+              <div ref={bottomRef} />
+            </div>
+            {error && <div className="error-banner"><CircleHelp size={16} /><span>{error}</span><button onClick={() => setError('')}><X size={15} /></button></div>}
+            <div className="composer-wrap"><div className="composer"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void sendMessage() } }} placeholder="Напиши сообщение... (Enter — отправить, Shift + Enter — новая строка)" rows={2} /><button className="send-button" onClick={() => void sendMessage()} disabled={!draft.trim() || busy}><Send size={18} /></button></div><div className="composer-hint"><span>AI может ошибаться. История сохраняется локально.</span><span>OPENAI-COMPATIBLE API <ChevronDown size={12} /></span></div></div>
+          </>}
+        </section>
+        <aside className="right-panel"><div className="right-title"><span className="eyebrow">WORLD STATUS</span><h3>Панель истории</h3></div><div className="right-card"><div className="right-card-icon"><Activity size={18} /></div><div><strong>Память персонажа</strong><span>{memories.length} сохранённых событий</span></div></div><div className="right-card"><div className="right-card-icon"><MessageCircle size={18} /></div><div><strong>Текущий диалог</strong><span>{messages.length} сообщений</span></div></div><div className="right-card"><div className="right-card-icon"><Bot size={18} /></div><div><strong>AI-провайдер</strong><span>{settings.model}</span></div></div><div className="memory-preview"><span className="eyebrow">RECENT MEMORIES</span>{memories.slice(-4).reverse().map((memory) => <div className="memory-item" key={memory.id}><i /><p>{memory.content.slice(0, 105)}{memory.content.length > 105 ? '…' : ''}</p></div>)}{!memories.length && <p className="muted">Здесь появятся воспоминания о ваших разговорах.</p>}</div><div className="right-footer"><Shield size={14} /> Данные хранятся в IndexedDB</div></aside>
+      </main>
+
+      {settingsOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false) }}><section className="modal"><div className="modal-heading"><div><span className="eyebrow">MODEL CONNECTION</span><h2>Настройки API</h2></div><button className="icon-button" onClick={() => setSettingsOpen(false)}><X size={19} /></button></div><label>Base URL<input value={settings.baseUrl} onChange={(event) => setSettings({ ...settings, baseUrl: event.target.value })} placeholder="https://api.example.com/v1" /></label><label>Модель<input value={settings.model} onChange={(event) => setSettings({ ...settings, model: event.target.value })} placeholder="model-name" /></label><label>API Key<input type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="sk-..." autoComplete="off" /></label><div className="security-note"><Shield size={16} /><p>Ключ хранится в sessionStorage только до закрытия вкладки. Запросы отправляются напрямую из браузера к вашему endpoint. Используйте только доверенный API и учитывайте CORS.</p></div><div className="modal-actions"><button className="secondary-button" onClick={() => { setApiKey(''); setSessionApiKey('') }}>Очистить ключ</button><button className="primary-button" onClick={saveApiSettings}><Check size={16} /> Сохранить</button></div></section></div>}
+
+      {createOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreateOpen(false) }}><section className="modal create-modal"><div className="modal-heading"><div><span className="eyebrow">CHARACTER CREATOR</span><h2>Новый персонаж</h2></div><button className="icon-button" onClick={() => setCreateOpen(false)}><X size={19} /></button></div><div className="form-grid"><label>Имя *<input value={newCharacter.name} onChange={(event) => setNewCharacter({ ...newCharacter, name: event.target.value })} placeholder="Например, Элианна" /></label><label>Роль<input value={newCharacter.role} onChange={(event) => setNewCharacter({ ...newCharacter, role: event.target.value })} placeholder="Путешественница" /></label></div><label>Описание<input value={newCharacter.description} onChange={(event) => setNewCharacter({ ...newCharacter, description: event.target.value })} placeholder="Кто этот персонаж?" /></label><label>Личность и характер<textarea value={newCharacter.personality} onChange={(event) => setNewCharacter({ ...newCharacter, personality: event.target.value })} rows={3} placeholder="Черты характера, цели, привычки, манера речи..." /></label><label>Сценарий встречи<textarea value={newCharacter.scenario} onChange={(event) => setNewCharacter({ ...newCharacter, scenario: event.target.value })} rows={2} placeholder="Где и при каких обстоятельствах вы встретились?" /></label><label>Приветствие<textarea value={newCharacter.greeting} onChange={(event) => setNewCharacter({ ...newCharacter, greeting: event.target.value })} rows={2} placeholder="Первая реплика персонажа..." /></label><div className="modal-actions"><button className="secondary-button" onClick={() => setCreateOpen(false)}>Отмена</button><button className="primary-button" disabled={!newCharacter.name.trim()} onClick={() => void createCharacter()}><Plus size={16} /> Создать</button></div></section></div>}
+    </div>
+  )
+}
