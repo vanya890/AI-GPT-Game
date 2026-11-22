@@ -317,8 +317,12 @@ export async function exportCharacterPng(character: Character): Promise<Blob> {
     if (type === 'IEND') {
       parts.push(pngChunk('tEXt', metadataV2), pngChunk('tEXt', metadataV3))
       inserted = true
-    } else if (type !== 'tEXt' || !['chara', 'ccv3'].includes(decoder.decode(source.subarray(offset + 8, offset + 8 + length)).split('\0')[0])) {
-      parts.push(chunk)
+    } else {
+      const metadataChunk = ['tEXt', 'zTXt', 'iTXt'].includes(type)
+      const payload = source.subarray(offset + 8, offset + 8 + length)
+      const separator = payload.indexOf(0)
+      const keyword = separator >= 0 ? decoder.decode(payload.subarray(0, separator)) : ''
+      if (!metadataChunk || !['chara', 'ccv3'].includes(keyword)) parts.push(chunk)
     }
     offset += 12 + length
   }
