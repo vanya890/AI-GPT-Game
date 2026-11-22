@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Activity, BookOpen, Brain, Bot, Clock3, Network, UserRound, X } from 'lucide-react'
+import { Activity, BookOpen, Brain, Bot, Network, UserRound, X } from 'lucide-react'
 import { rankMemories } from './memory-search'
 import { getLorebookEntries } from './character-cards'
 import type { Character, ChatMessage, MemoryEntry } from './types'
