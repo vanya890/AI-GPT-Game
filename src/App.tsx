@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, ArrowLeft, Bot, Check, ChevronDown, CircleHelp, Compass, MessageCircle, Plus, Send, Settings2, Shield, Sparkles, Trash2, UserRound, X } from 'lucide-react'
 import { db, seedCharacters } from './db'
+import { exportBackup, importBackup } from './backup'
+import { exportCharacterCard, importCharacterFile } from './character-cards'
 import { generateReply, getSessionApiKey, setSessionApiKey } from './ai'
 import type { Character, ChatMessage, Conversation, MemoryEntry, ProviderSettings } from './types'
 
@@ -26,6 +28,8 @@ export default function App() {
   const [mobileChat, setMobileChat] = useState(false)
   const [newCharacter, setNewCharacter] = useState({ name: '', role: '', description: '', personality: '', scenario: '', greeting: '' })
   const bottomRef = useRef<HTMLDivElement>(null)
+  const characterFileRef = useRef<HTMLInputElement>(null)
+  const backupFileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     void seedCharacters().then(() => db.characters.orderBy('createdAt').toArray()).then(setCharacters)
@@ -113,6 +117,53 @@ export default function App() {
     }
   }
 
+  function downloadBlob(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = filename
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
+  async function handleCharacterImport(file?: File) {
+    if (!file) return
+    try {
+      const character = await importCharacterFile(file)
+      await db.characters.add(character)
+      setCharacters((current) => [...current, character])
+      setError('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось импортировать карточку.')
+    } finally {
+      if (characterFileRef.current) characterFileRef.current.value = ''
+    }
+  }
+
+  async function handleBackupImport(file?: File) {
+    if (!file) return
+    try {
+      if (!confirm('Восстановление заменит все текущие локальные данные. Продолжить?')) return
+      await importBackup(file)
+      setActiveCharacter(null)
+      setConversation(null)
+      setMessages([])
+      setMemories([])
+      setMobileChat(false)
+      setCharacters(await db.characters.orderBy('createdAt').toArray())
+      setError('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось восстановить резервную копию.')
+    } finally {
+      if (backupFileRef.current) backupFileRef.current.value = ''
+    }
+  }
+
+  async function handleBackupExport() {
+    try { downloadBlob(await exportBackup(), `ai-gpt-game-backup-${new Date().toISOString().slice(0, 10)}.json`) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Не удалось создать резервную копию.') }
+  }
+
   function saveApiSettings() {
     localStorage.setItem('aigpt.provider', JSON.stringify(settings))
     setSessionApiKey(apiKey)
@@ -136,7 +187,7 @@ export default function App() {
             </div>)}
             {!characters.length && <p className="muted">Пока нет персонажей.</p>}
           </div>
-          <div className="sidebar-bottom"><div className="storage-card"><div className="storage-icon"><Shield size={17} /></div><div><strong>Локальное хранилище</strong><span>Данные остаются в браузере</span></div><Check size={16} className="green" /></div><button className="nav-item" onClick={() => setSettingsOpen(true)}><Settings2 size={17} /> Подключение AI API</button></div>
+          <div className="sidebar-bottom"><input ref={characterFileRef} type="file" accept=".json,.png,application/json,image/png" hidden onChange={(event) => void handleCharacterImport(event.target.files?.[0])} /><input ref={backupFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => void handleBackupImport(event.target.files?.[0])} /><div className="storage-card"><div className="storage-icon"><Shield size={17} /></div><div><strong>Локальное хранилище</strong><span>Данные остаются в браузере</span></div><Check size={16} className="green" /></div><button className="nav-item" onClick={() => characterFileRef.current?.click()}><Plus size={17} /> Импорт персонажа (JSON / PNG)</button><button className="nav-item" onClick={() => void handleBackupExport()}><Shield size={17} /> Экспорт резервной копии</button><button className="nav-item" onClick={() => backupFileRef.current?.click()}><Activity size={17} /> Восстановить резервную копию</button>{activeCharacter && <button className="nav-item" onClick={() => downloadBlob(exportCharacterCard(activeCharacter), `${activeCharacter.name.replace(/[^\p{L}\p{N}-]+/gu, "_")}.json`)}><Bot size={17} /> Экспорт карточки персонажа</button>}<button className="nav-item" onClick={() => setSettingsOpen(true)}><Settings2 size={17} /> Подключение AI API</button></div>
         </aside>
 
         <section className="chat-panel">
