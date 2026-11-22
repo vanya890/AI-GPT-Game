@@ -31,7 +31,7 @@ describe('Structured AI turn contract', () => {
 
 describe('API URL normalization', () => {
   it('removes trailing slashes', () => {
-    const base = 'https://api.example.test/v1///'.replace(/\\/+$/, '')
+    const base = 'https://api.example.test/v1///'.replace(/\/+$/, '')
     expect(base + '/chat/completions').toBe('https://api.example.test/v1/chat/completions')
   })
 })
