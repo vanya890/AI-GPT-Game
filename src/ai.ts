@@ -107,7 +107,8 @@ export async function generateReply(
   if (!apiKey) throw new Error('Введите API-ключ в настройках. Он хранится только в текущей сессии браузера.')
 
   const baseUrl = settings.baseUrl.trim().replace(/\/+$/, '')
-  const memoryContext = memories.slice(-12).map((item) => `- [${item.kind}] ${item.content}`).join('\n')
+  const latestUserMessage = history.filter((item) => item.role === 'user').slice(-1)[0]?.content ?? ''
+  const memoryContext = rankMemories(latestUserMessage, memories, 12).map((item) => `- [${item.kind}] ${item.content}`).join('\n')
   const systemPrompt = [
     'Ты — персонаж интерактивной ролевой игры. Оставайся в роли, сохраняй последовательность характера и событий.',
     'Не описывай действия, мысли или реплики игрока вместо него. Не решай за игрока.',
