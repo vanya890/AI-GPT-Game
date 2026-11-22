@@ -8,6 +8,7 @@ export interface Character {
   greeting: string
   avatar: string
   createdAt: number
+  extensions?: Record<string, unknown>
 }
 
 export interface ChatMessage {
