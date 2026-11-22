@@ -81,12 +81,17 @@ describe('Character card interchange', () => {
     expect(imported.personality).toBe('Рациональная.')
   })
 
-  it('exports a readable TXT representation', async () => {
+  it('exports and re-imports the readable TXT representation', async () => {
     const character = await importCard(cardV2)
-    const text = await exportCharacterText(character).text()
-    expect(text).toContain('Name: Мира')
-    expect(text).toContain('Personality:')
-    expect(text).toContain('Рациональная.')
+    const text = await exportCharacterText(character)
+    const serialized = await text.text()
+    expect(serialized).toContain('Name: Мира')
+    expect(serialized).toContain('Personality:')
+    expect(serialized).toContain('Рациональная.')
+    const restored = await importCharacterFile(new File([text], 'character.txt', { type: 'text/plain' }))
+    expect(restored.name).toBe('Мира')
+    expect(restored.personality).toBe('Рациональная.')
+    expect(restored.greeting).toBe('Привет.')
   })
 })
 
