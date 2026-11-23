@@ -80,7 +80,7 @@ function normalizeCharacter(raw: unknown, avatarImage?: string): Character {
     createdAt: Date.now(),
     extensions: characterExtensions,
     visualProfile: isRecord(extensions.mythos) && isRecord(extensions.mythos.visualProfile)
-      ? extensions.mythos.visualProfile as Character['visualProfile']
+      ? extensions.mythos.visualProfile as unknown as Character['visualProfile']
       : undefined,
   }
 }
