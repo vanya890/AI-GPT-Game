@@ -78,7 +78,9 @@ test('wide desktop chat has no document overflow', async ({ page }) => {
 
 test('laptop and narrow viewports keep the interface compact without page overflow', async ({ page }) => {
   for (const viewport of [
+    { width: 1092, height: 614 }, // typical 125% zoom on a 1366 × 768 laptop
     { width: 1024, height: 768 },
+    { width: 853, height: 512 }, // compact 150% zoom equivalent
     { width: 800, height: 700 },
     { width: 320, height: 568 },
   ]) {
@@ -93,4 +95,29 @@ test('laptop and narrow viewports keep the interface compact without page overfl
     expect(composer).not.toBeNull()
     expect(composer!.y + composer!.height).toBeLessThanOrEqual(viewport.height)
   }
+})
+
+test('design tokens and component controls remain available at increased UI density', async ({ page }) => {
+  await page.setViewportSize({ width: 1092, height: 614 })
+  await page.goto('/')
+  await openFirstCharacter(page)
+
+  const designTokens = await page.evaluate(() => {
+    const styles = getComputedStyle(document.documentElement)
+    return {
+      canvas: styles.getPropertyValue('--color-canvas').trim(),
+      spacing: styles.getPropertyValue('--space-4').trim(),
+      radius: styles.getPropertyValue('--radius-md').trim(),
+      focus: styles.getPropertyValue('--focus-color').trim(),
+      scrollbar: styles.scrollbarColor,
+    }
+  })
+
+  expect(designTokens.canvas).toBe('#101014')
+  expect(designTokens.spacing).toBe('16px')
+  expect(designTokens.radius).toBe('10px')
+  expect(designTokens.focus).toBe('#b7a0ff')
+  await expect(page.getByRole('button', { name: 'Вернуться к библиотеке' })).toBeVisible()
+  await expect(page.locator('.composer textarea')).toBeVisible()
+  await expectNoViewportOverflow(page)
 })
