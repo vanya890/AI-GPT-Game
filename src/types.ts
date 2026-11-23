@@ -9,6 +9,7 @@ export interface Character {
   avatar: string
   createdAt: number
   extensions?: Record<string, unknown>
+  visualProfile?: CharacterVisualProfile
 }
 
 export interface ChatMessage {
@@ -38,4 +39,23 @@ export interface MemoryEntry {
 export interface ProviderSettings {
   baseUrl: string
   model: string
+}
+
+
+export interface CharacterVisualProfile {
+  summary: string
+  age: string
+  gender: string
+  species: string
+  bodyType: string
+  hair: string
+  eyes: string
+  outfit: string
+  accessories: string
+  distinguishingFeatures: string
+  pose: string
+  expression: string
+  style: string
+  positiveTags: string[]
+  negativeTags: string[]
 }

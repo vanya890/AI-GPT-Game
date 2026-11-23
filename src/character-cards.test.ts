@@ -50,6 +50,33 @@ describe('Character card interchange', () => {
     expect(exported.data.character_book.entries[0].keys).toEqual(['станция'])
   })
 
+  it('round-trips MYTHOS visual profile and positive generation tags', async () => {
+    const character = await importCard(cardV2)
+    character.visualProfile = {
+      summary: 'Молодая инженер с серебряными волосами.',
+      age: 'adult',
+      gender: 'female',
+      species: 'human',
+      bodyType: 'slim',
+      hair: 'long silver hair',
+      eyes: 'blue eyes',
+      outfit: 'dark mechanic jacket',
+      accessories: 'goggles',
+      distinguishingFeatures: 'small scar on cheek',
+      pose: 'standing',
+      expression: 'confident smile',
+      style: 'anime illustration',
+      positiveTags: ['1girl', 'silver_hair', 'blue_eyes'],
+      negativeTags: ['lowres'],
+    }
+    const exported = JSON.parse(await exportCharacterCard(character, 'v3').text())
+    expect(exported.data.extensions.mythos.visualProfile.hair).toBe('long silver hair')
+    expect(exported.data.tags).toContain('silver_hair')
+    const restored = await importCard(exported)
+    expect(restored.visualProfile?.positiveTags).toContain('blue_eyes')
+    expect(restored.visualProfile?.negativeTags).toContain('lowres')
+  })
+
   it('imports legacy flat V1 JSON', async () => {
     const character = await importCard({ name: 'Элианна', description: 'Путешественница', first_mes: 'Здравствуй.' })
     expect(character.name).toBe('Элианна')

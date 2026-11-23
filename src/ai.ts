@@ -159,3 +159,115 @@ export async function generateReply(
     return parseTurn(extractContent(repaired))
   }
 }
+
+
+const characterVisualSchema = z.object({
+  summary: z.string().max(1200),
+  age: z.string().max(120),
+  gender: z.string().max(120),
+  species: z.string().max(120),
+  bodyType: z.string().max(240),
+  hair: z.string().max(300),
+  eyes: z.string().max(240),
+  outfit: z.string().max(500),
+  accessories: z.string().max(300),
+  distinguishingFeatures: z.string().max(500),
+  pose: z.string().max(240),
+  expression: z.string().max(240),
+  style: z.string().max(240),
+  positiveTags: z.array(z.string().trim().min(1).max(100)).max(80),
+  negativeTags: z.array(z.string().trim().min(1).max(100)).max(80),
+}).strict()
+
+export const characterDraftSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  role: z.string().max(240),
+  description: z.string().max(3000),
+  personality: z.string().max(6000),
+  scenario: z.string().max(4000),
+  greeting: z.string().max(3000),
+  visualProfile: characterVisualSchema,
+}).strict()
+
+export type CharacterDraft = z.infer<typeof characterDraftSchema>
+
+export const CHARACTER_DRAFT_JSON_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    name: { type: 'string' },
+    role: { type: 'string' },
+    description: { type: 'string' },
+    personality: { type: 'string' },
+    scenario: { type: 'string' },
+    greeting: { type: 'string' },
+    visualProfile: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        summary: { type: 'string' },
+        age: { type: 'string' },
+        gender: { type: 'string' },
+        species: { type: 'string' },
+        bodyType: { type: 'string' },
+        hair: { type: 'string' },
+        eyes: { type: 'string' },
+        outfit: { type: 'string' },
+        accessories: { type: 'string' },
+        distinguishingFeatures: { type: 'string' },
+        pose: { type: 'string' },
+        expression: { type: 'string' },
+        style: { type: 'string' },
+        positiveTags: { type: 'array', items: { type: 'string' } },
+        negativeTags: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['summary', 'age', 'gender', 'species', 'bodyType', 'hair', 'eyes', 'outfit', 'accessories', 'distinguishingFeatures', 'pose', 'expression', 'style', 'positiveTags', 'negativeTags'],
+    },
+  },
+  required: ['name', 'role', 'description', 'personality', 'scenario', 'greeting', 'visualProfile'],
+} as const
+
+export async function generateCharacterDraft(settings: ProviderSettings, idea: string): Promise<CharacterDraft> {
+  const apiKey = getSessionApiKey()
+  if (!settings.baseUrl.trim() || !settings.model.trim()) throw new Error('Укажите Base URL и название модели в настройках API.')
+  if (!apiKey) throw new Error('Введите API-ключ в настройках. Он хранится только в текущей сессии браузера.')
+  if (!idea.trim()) throw new Error('Опишите идею персонажа перед генерацией.')
+
+  const baseUrl = settings.baseUrl.trim().replace(/\/+$/, '')
+  const url = `${baseUrl}/chat/completions`
+  const messages = [
+    {
+      role: 'system',
+      content: [
+        'Ты профессиональный автор персонажей для интерактивных ролевых историй и специалист по промптам генерации изображений.',
+        'На основе краткой идеи создай цельного, оригинального и детально проработанного персонажа. Не ограничивайся пересказом идеи: самостоятельно логично разработай биографию, мотивацию, внутренние противоречия, привычки, манеру речи, цели и поведение.',
+        'Описание должно быть пригодно для долгой ролевой игры. Сценарий должен давать понятную точку входа в историю, приветствие — характерную первую реплику.',
+        'Визуальный профиль заполняй конкретными наблюдаемыми деталями. Пиши теги на английском в стиле Danbooru/booru (например: long_hair, blue_eyes, black_jacket), без символа #. Не добавляй противоречивые теги. Разделяй обычные описания и списки тегов.',
+        'Не выдумывай параметры, которые невозможно разумно вывести из идеи: оставляй строку пустой. Имя обязательно. Верни только JSON по схеме, без Markdown.',
+      ].join(' '),
+    },
+    { role: 'user', content: `Идея персонажа:\n${idea.trim()}` },
+  ]
+  const common = { model: settings.model.trim(), messages, temperature: 0.8, stream: false, max_tokens: 5000 }
+  let payload: unknown
+  try {
+    payload = await postCompletion(url, apiKey, {
+      ...common,
+      response_format: { type: 'json_schema', json_schema: { name: 'mythos_character', strict: true, schema: CHARACTER_DRAFT_JSON_SCHEMA } },
+    })
+  } catch (error) {
+    const e = error as Error & { status?: number; detail?: string }
+    if (!e.status || !isSchemaUnsupported(e.status, e.detail ?? e.message)) throw error
+    payload = await postCompletion(url, apiKey, { ...common, response_format: { type: 'json_object' } })
+  }
+  const raw = extractContent(payload)
+  let parsed: unknown
+  try { parsed = JSON.parse(raw) }
+  catch { throw new Error('Модель вернула некорректный JSON при создании персонажа. Повторите генерацию.') }
+  const result = characterDraftSchema.safeParse(parsed)
+  if (!result.success) {
+    const issues = result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')
+    throw new Error(`Карточка от модели не прошла проверку: ${issues}`)
+  }
+  return result.data
+}

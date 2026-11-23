@@ -5,11 +5,18 @@ import { exportBackup, importBackup } from './backup'
 import { attachLorebook, exportCharacterCard, exportCharacterCharx, exportCharacterLorebook, exportCharacterPng, exportCharacterText, importCharacterFile, importLorebookFile } from './character-cards'
 import { CharacterInspector } from './character-inspector'
 import { CharacterAvatar } from './character-avatar'
-import { generateReply, getSessionApiKey, setSessionApiKey } from './ai'
-import type { Character, ChatMessage, Conversation, MemoryEntry, ProviderSettings } from './types'
+import { generateCharacterDraft, generateReply, getSessionApiKey, setSessionApiKey } from './ai'
+import type { Character, CharacterVisualProfile, ChatMessage, Conversation, MemoryEntry, ProviderSettings } from './types'
 
 const defaultSettings: ProviderSettings = { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' }
 const makeId = () => crypto.randomUUID()
+const emptyVisualDraft = {
+  summary: '', age: '', gender: '', species: '', bodyType: '', hair: '', eyes: '',
+  outfit: '', accessories: '', distinguishingFeatures: '', pose: '', expression: '', style: '',
+  positiveTags: '', negativeTags: '',
+}
+const parseTags = (value: string) => [...new Set(value.split(/[\n,]+/).map((tag) => tag.trim().replace(/^#/, '')).filter(Boolean))]
+
 
 export default function App() {
   const [characters, setCharacters] = useState<Character[]>([])
@@ -34,6 +41,11 @@ export default function App() {
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const [libraryToolsOpen, setLibraryToolsOpen] = useState(false)
   const [newCharacter, setNewCharacter] = useState({ name: '', role: '', description: '', personality: '', scenario: '', greeting: '' })
+  const [creatorMode, setCreatorMode] = useState<'manual' | 'ai'>('manual')
+  const [characterIdea, setCharacterIdea] = useState('')
+  const [generatingCharacter, setGeneratingCharacter] = useState(false)
+  const [creatorError, setCreatorError] = useState('')
+  const [visualDraft, setVisualDraft] = useState(emptyVisualDraft)
   const bottomRef = useRef<HTMLDivElement>(null)
   const characterFileRef = useRef<HTMLInputElement>(null)
   const backupFileRef = useRef<HTMLInputElement>(null)
@@ -118,10 +130,36 @@ export default function App() {
     } finally { setBusy(false) }
   }
 
+  async function generateCharacterWithAi() {
+    if (!characterIdea.trim() || generatingCharacter) return
+    setGeneratingCharacter(true)
+    setCreatorError('')
+    try {
+      const draft = await generateCharacterDraft(settings, characterIdea)
+      setNewCharacter({
+        name: draft.name, role: draft.role, description: draft.description,
+        personality: draft.personality, scenario: draft.scenario, greeting: draft.greeting,
+      })
+      setVisualDraft({
+        ...draft.visualProfile,
+        positiveTags: draft.visualProfile.positiveTags.join(', '),
+        negativeTags: draft.visualProfile.negativeTags.join(', '),
+      })
+      setCreatorError('')
+    } catch (cause) {
+      setCreatorError(cause instanceof Error ? cause.message : 'Не удалось сгенерировать персонажа.')
+    } finally { setGeneratingCharacter(false) }
+  }
+
   async function createCharacter() {
     if (!newCharacter.name.trim()) return
+    const visualProfile: CharacterVisualProfile = {
+      ...visualDraft,
+      positiveTags: parseTags(visualDraft.positiveTags),
+      negativeTags: parseTags(visualDraft.negativeTags),
+    }
     const character: Character = {
-      ...newCharacter, id: makeId(), avatar: '✨', createdAt: Date.now(),
+      ...newCharacter, id: makeId(), avatar: '✨', createdAt: Date.now(), visualProfile,
       role: newCharacter.role || 'Персонаж', description: newCharacter.description || 'Новый персонаж.',
       personality: newCharacter.personality || 'Самостоятельная личность, реагирующая на происходящее.',
       scenario: newCharacter.scenario || 'Первая встреча с игроком.', greeting: newCharacter.greeting || 'Привет. Кто ты?',
@@ -131,6 +169,9 @@ export default function App() {
     setView('characters')
     setCreateOpen(false)
     setNewCharacter({ name: '', role: '', description: '', personality: '', scenario: '', greeting: '' })
+    setVisualDraft(emptyVisualDraft)
+    setCharacterIdea('')
+    setCreatorMode('manual')
   }
 
   async function removeCharacter(character: Character) {
@@ -346,7 +387,55 @@ export default function App() {
 
       {settingsOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false) }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="api-settings-title"><div className="modal-heading"><div><span className="eyebrow">MODEL CONNECTION</span><h2 id="api-settings-title">Настройки API</h2></div><button className="icon-button" onClick={() => setSettingsOpen(false)} aria-label="Закрыть"><X size={19} /></button></div><label>Base URL<input value={settings.baseUrl} onChange={(event) => setSettings({ ...settings, baseUrl: event.target.value })} placeholder="https://api.example.com/v1" /></label><label>Модель<input value={settings.model} onChange={(event) => setSettings({ ...settings, model: event.target.value })} placeholder="model-name" /></label><label>API Key<input type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="sk-..." autoComplete="off" /></label><div className="security-note"><Shield size={16} /><p>Ключ хранится в sessionStorage только до закрытия вкладки. Запросы отправляются напрямую из браузера к вашему endpoint. Используйте только доверенный API и учитывайте CORS.</p></div><div className="modal-actions"><button className="secondary-button" onClick={() => { setApiKey(''); setSessionApiKey('') }}>Очистить ключ</button><button className="primary-button" onClick={saveApiSettings}><Check size={16} /> Сохранить</button></div></section></div>}
 
-      {createOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreateOpen(false) }}><section className="modal create-modal" role="dialog" aria-modal="true" aria-labelledby="character-creator-title"><div className="modal-heading"><div><span className="eyebrow">CHARACTER CREATOR</span><h2 id="character-creator-title">Новый персонаж</h2></div><button className="icon-button" onClick={() => setCreateOpen(false)} aria-label="Закрыть"><X size={19} /></button></div><div className="form-grid"><label>Имя *<input value={newCharacter.name} onChange={(event) => setNewCharacter({ ...newCharacter, name: event.target.value })} placeholder="Например, Элианна" /></label><label>Роль<input value={newCharacter.role} onChange={(event) => setNewCharacter({ ...newCharacter, role: event.target.value })} placeholder="Путешественница" /></label></div><label>Описание<input value={newCharacter.description} onChange={(event) => setNewCharacter({ ...newCharacter, description: event.target.value })} placeholder="Кто этот персонаж?" /></label><label>Личность и характер<textarea value={newCharacter.personality} onChange={(event) => setNewCharacter({ ...newCharacter, personality: event.target.value })} rows={3} placeholder="Черты характера, цели, привычки, манера речи..." /></label><label>Сценарий встречи<textarea value={newCharacter.scenario} onChange={(event) => setNewCharacter({ ...newCharacter, scenario: event.target.value })} rows={2} placeholder="Где и при каких обстоятельствах вы встретились?" /></label><label>Приветствие<textarea value={newCharacter.greeting} onChange={(event) => setNewCharacter({ ...newCharacter, greeting: event.target.value })} rows={2} placeholder="Первая реплика персонажа..." /></label><div className="modal-actions"><button className="secondary-button" onClick={() => setCreateOpen(false)}>Отмена</button><button className="primary-button" disabled={!newCharacter.name.trim()} onClick={() => void createCharacter()}><Plus size={16} /> Создать</button></div></section></div>}
+      {createOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreateOpen(false) }}>
+        <section className="modal create-modal character-creator-modal" role="dialog" aria-modal="true" aria-labelledby="character-creator-title">
+          <div className="modal-heading"><div><span className="eyebrow">CHARACTER CREATOR</span><h2 id="character-creator-title">Новый персонаж</h2></div><button className="icon-button" onClick={() => setCreateOpen(false)} aria-label="Закрыть"><X size={19} /></button></div>
+          <div className="creator-mode-switch" role="group" aria-label="Режим создания персонажа">
+            <button type="button" className={creatorMode === 'manual' ? 'active' : ''} onClick={() => setCreatorMode('manual')}><UserRound size={15}/> Вручную</button>
+            <button type="button" className={creatorMode === 'ai' ? 'active' : ''} onClick={() => setCreatorMode('ai')}><Sparkles size={15}/> С помощью ИИ</button>
+          </div>
+          {creatorMode === 'ai' && <section className="creator-ai-panel">
+            <label>Опиши идею персонажа<textarea value={characterIdea} onChange={(event) => setCharacterIdea(event.target.value)} rows={4} placeholder="Например: молодая механик с заброшенной космической станции, циничная с незнакомцами, но преданная друзьям. Скрывает, что умеет управлять древними технологиями..." /></label>
+            <button className="primary-button" disabled={!characterIdea.trim() || generatingCharacter} onClick={() => void generateCharacterWithAi()}>{generatingCharacter ? <><Activity size={16}/> Генерирую карточку...</> : <><Sparkles size={16}/> Сгенерировать персонажа</>}</button>
+            <p>Используется модель и API из настроек MYTHOS. Результат можно полностью отредактировать перед сохранением.</p>
+            {creatorError && <p className="creator-error" role="alert">{creatorError}</p>}
+          </section>}
+          <div className="creator-section-heading"><span className="eyebrow">CHARACTER PROFILE</span><strong>Основные сведения</strong></div>
+          <div className="form-grid">
+            <label>Имя *<input value={newCharacter.name} onChange={(event) => setNewCharacter({ ...newCharacter, name: event.target.value })} placeholder="Например, Элианна" /></label>
+            <label>Роль<input value={newCharacter.role} onChange={(event) => setNewCharacter({ ...newCharacter, role: event.target.value })} placeholder="Путешественница" /></label>
+          </div>
+          <label>Краткое описание<textarea value={newCharacter.description} onChange={(event) => setNewCharacter({ ...newCharacter, description: event.target.value })} rows={3} placeholder="Внешность в общих чертах, происхождение, занятие и особенности..." /></label>
+          <label>Личность и характер<textarea value={newCharacter.personality} onChange={(event) => setNewCharacter({ ...newCharacter, personality: event.target.value })} rows={4} placeholder="Черты характера, мотивация, цели, страхи, привычки, манера речи..." /></label>
+          <label>Сценарий встречи<textarea value={newCharacter.scenario} onChange={(event) => setNewCharacter({ ...newCharacter, scenario: event.target.value })} rows={3} placeholder="Место, время, обстоятельства встречи и отправная точка истории..." /></label>
+          <label>Приветствие<textarea value={newCharacter.greeting} onChange={(event) => setNewCharacter({ ...newCharacter, greeting: event.target.value })} rows={3} placeholder="Первая реплика персонажа..." /></label>
+          <div className="creator-section-heading"><span className="eyebrow">APPEARANCE & GENERATION TAGS</span><strong>Визуальный образ</strong><small>Теги хранятся отдельно и пригодятся для генерации через Stable Diffusion, ComfyUI и совместимые API.</small></div>
+          <label>Общее описание внешности<textarea value={visualDraft.summary} onChange={(event) => setVisualDraft({ ...visualDraft, summary: event.target.value })} rows={2} placeholder="Общий силуэт, визуальная идентичность и заметные особенности..." /></label>
+          <div className="form-grid">
+            <label>Возраст<input value={visualDraft.age} onChange={(event) => setVisualDraft({ ...visualDraft, age: event.target.value })} placeholder="adult, 24 years old" /></label>
+            <label>Пол / гендер<input value={visualDraft.gender} onChange={(event) => setVisualDraft({ ...visualDraft, gender: event.target.value })} placeholder="female" /></label>
+            <label>Вид / раса<input value={visualDraft.species} onChange={(event) => setVisualDraft({ ...visualDraft, species: event.target.value })} placeholder="human, elf, android..." /></label>
+            <label>Телосложение<input value={visualDraft.bodyType} onChange={(event) => setVisualDraft({ ...visualDraft, bodyType: event.target.value })} placeholder="slim, athletic..." /></label>
+            <label>Волосы<input value={visualDraft.hair} onChange={(event) => setVisualDraft({ ...visualDraft, hair: event.target.value })} placeholder="long silver hair, side ponytail" /></label>
+            <label>Глаза<input value={visualDraft.eyes} onChange={(event) => setVisualDraft({ ...visualDraft, eyes: event.target.value })} placeholder="blue eyes, heterochromia" /></label>
+          </div>
+          <label>Одежда<textarea value={visualDraft.outfit} onChange={(event) => setVisualDraft({ ...visualDraft, outfit: event.target.value })} rows={2} placeholder="Одежда, материалы, цвета и детали костюма..." /></label>
+          <div className="form-grid">
+            <label>Аксессуары<input value={visualDraft.accessories} onChange={(event) => setVisualDraft({ ...visualDraft, accessories: event.target.value })} placeholder="earrings, hair ribbon..." /></label>
+            <label>Художественный стиль<input value={visualDraft.style} onChange={(event) => setVisualDraft({ ...visualDraft, style: event.target.value })} placeholder="anime coloring, digital painting..." /></label>
+            <label>Поза<input value={visualDraft.pose} onChange={(event) => setVisualDraft({ ...visualDraft, pose: event.target.value })} placeholder="standing, looking at viewer..." /></label>
+            <label>Выражение лица<input value={visualDraft.expression} onChange={(event) => setVisualDraft({ ...visualDraft, expression: event.target.value })} placeholder="soft smile, serious..." /></label>
+          </div>
+          <label>Отличительные особенности<textarea value={visualDraft.distinguishingFeatures} onChange={(event) => setVisualDraft({ ...visualDraft, distinguishingFeatures: event.target.value })} rows={2} placeholder="Шрамы, родинки, необычные детали, приметы..." /></label>
+          <label>Positive tags · Danbooru style<textarea className="tag-input" value={visualDraft.positiveTags} onChange={(event) => setVisualDraft({ ...visualDraft, positiveTags: event.target.value })} rows={3} placeholder="1girl, solo, long_hair, blue_eyes, ... (через запятую или с новой строки)" /></label>
+          <label>Negative tags<textarea className="tag-input" value={visualDraft.negativeTags} onChange={(event) => setVisualDraft({ ...visualDraft, negativeTags: event.target.value })} rows={2} placeholder="lowres, bad_anatomy, extra_digits, ... (через запятую или с новой строки)" /></label>
+          {(parseTags(visualDraft.positiveTags).length > 0 || parseTags(visualDraft.negativeTags).length > 0) && <div className="tag-preview">
+            <span>Positive</span>{parseTags(visualDraft.positiveTags).map((tag) => <code key={tag}>{tag}</code>)}
+            <span>Negative</span>{parseTags(visualDraft.negativeTags).map((tag) => <code className="negative" key={tag}>{tag}</code>)}
+          </div>}
+          <div className="modal-actions"><button className="secondary-button" onClick={() => setCreateOpen(false)}>Отмена</button><button className="primary-button" disabled={!newCharacter.name.trim() || generatingCharacter} onClick={() => void createCharacter()}><Plus size={16} /> Создать персонажа</button></div>
+        </section>
+      </div>}
     </div>
   )
 }
