@@ -78,6 +78,8 @@ export function CharacterEditor({ character, conversations, messages, memories, 
       if (!isRecord(parsedVisual)) throw new Error('Визуальный профиль должен быть JSON-объектом.')
       const parsedExtensions: unknown = JSON.parse(extensions)
       if (!isRecord(parsedExtensions)) throw new Error('Extensions должны быть JSON-объектом.')
+      const parsedLorebook: unknown = JSON.parse(lorebook)
+      if (!isRecord(parsedLorebook) || (!Array.isArray(parsedLorebook.entries) && !isRecord(parsedLorebook.entries))) throw new Error('Лорбук должен содержать объект или массив entries.')
       const parsedTags: unknown = JSON.parse(tags)
       const parsedGreetings: unknown = JSON.parse(alternateGreetings)
       if (!Array.isArray(parsedTags) || !parsedTags.every((item) => typeof item === 'string')) throw new Error('Tags должны быть JSON-массивом строк.')
