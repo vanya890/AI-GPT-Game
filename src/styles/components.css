@@ -1,0 +1,174 @@
+/* Shared interaction and component contracts for the MYTHOS visual system. */
+button,
+input,
+textarea,
+select {
+  font-family: var(--font-ui);
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[role='button']:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+button:disabled,
+input:disabled,
+textarea:disabled,
+select:disabled {
+  cursor: not-allowed;
+}
+
+.icon-button,
+.back-button,
+.add-button,
+.send-button,
+.primary-button,
+.secondary-button,
+.library-tools-trigger,
+.tool-action,
+.nav-item,
+.home-shortcut,
+.world-card,
+.recent-chat,
+.inspector-tabs button {
+  transition:
+    color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease,
+    transform var(--motion-fast) ease;
+}
+
+.icon-button,
+.back-button,
+.add-button,
+.send-button {
+  min-width: var(--control-height);
+  min-height: var(--control-height);
+}
+
+.primary-button,
+.secondary-button {
+  min-height: var(--control-height-large);
+  border-radius: var(--radius-md);
+  font-family: var(--font-ui);
+}
+
+.modal-backdrop {
+  overscroll-behavior: contain;
+}
+
+.modal {
+  width: min(100%, 490px);
+  max-height: min(90dvh, 760px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-modal);
+  scrollbar-gutter: stable;
+}
+
+.modal-heading {
+  gap: var(--space-4);
+}
+
+.modal label {
+  line-height: var(--line-height-normal);
+}
+
+.modal input,
+.modal textarea,
+.modal select {
+  min-height: var(--control-height-large);
+  border-radius: var(--radius-md);
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-inset);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  line-height: var(--line-height-normal);
+}
+
+.modal input:focus-visible,
+.modal textarea:focus-visible,
+.modal select:focus-visible {
+  border-color: var(--focus-color);
+}
+
+.modal textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.modal-actions {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.composer {
+  border-radius: var(--radius-lg);
+  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+}
+
+.composer:focus-within {
+  border-color: var(--color-accent-strong);
+  box-shadow: 0 0 0 2px rgb(183 160 255 / 12%);
+}
+
+.message-bubble {
+  border-radius: var(--radius-lg);
+  line-height: var(--line-height-relaxed);
+}
+
+.message-bubble p {
+  line-height: var(--line-height-relaxed);
+}
+
+.storage-card,
+.character-card,
+.world-card,
+.recent-chat,
+.home-shortcut {
+  border-radius: var(--radius-lg);
+}
+
+@media (max-width: 520px) {
+  .modal {
+    width: 100%;
+    max-height: calc(100dvh - 24px);
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+  }
+
+  .modal-actions > button {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-button,
+  .back-button,
+  .add-button,
+  .send-button,
+  .primary-button,
+  .secondary-button,
+  .library-tools-trigger,
+  .tool-action,
+  .nav-item,
+  .home-shortcut,
+  .world-card,
+  .recent-chat,
+  .inspector-tabs button,
+  .composer {
+    transition: none;
+  }
+}
