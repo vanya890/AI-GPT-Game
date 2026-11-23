@@ -1,0 +1,85 @@
+/* MYTHOS design tokens. Legacy aliases keep existing feature styles visually stable. */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --color-canvas: #101014;
+  --color-surface: #17171d;
+  --color-surface-raised: #1d1d25;
+  --color-surface-soft: #22212a;
+  --color-surface-inset: #131319;
+  --color-overlay: rgb(8 8 11 / 82%);
+
+  /* Content */
+  --color-text: #eeeef2;
+  --color-text-strong: #f0edf5;
+  --color-text-muted: #858591;
+  --color-text-subtle: #aaa7b5;
+  --color-accent: #b7a0ff;
+  --color-accent-strong: #8d70e8;
+  --color-accent-soft: #30283d;
+  --color-success: #8dd9b0;
+  --color-danger: #e8b9bf;
+
+  /* Borders and focus */
+  --color-border: #2b2b35;
+  --color-border-strong: #494254;
+  --color-border-accent: #514267;
+  --focus-color: #b7a0ff;
+  --focus-ring: 0 0 0 3px rgb(183 160 255 / 28%);
+
+  /* Spacing scale: 4px base */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Shape */
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 13px;
+  --radius-xl: 17px;
+  --radius-pill: 999px;
+
+  /* Typography */
+  --font-ui: 'DM Sans', sans-serif;
+  --font-display: 'Manrope', sans-serif;
+  --text-xs: 9px;
+  --text-sm: 11px;
+  --text-md: 12px;
+  --text-lg: 14px;
+  --text-xl: 18px;
+  --text-display: 24px;
+  --line-height-tight: 1.25;
+  --line-height-normal: 1.55;
+  --line-height-relaxed: 1.75;
+
+  /* Elevation and interaction */
+  --shadow-popover: 0 16px 48px rgb(0 0 0 / 35%);
+  --shadow-modal: 0 25px 90px rgb(0 0 0 / 60%);
+  --motion-fast: 140ms;
+  --motion-normal: 200ms;
+  --control-height: 36px;
+  --control-height-large: 42px;
+
+  /* Existing application aliases */
+  --bg: var(--color-canvas);
+  --panel: var(--color-surface);
+  --panel2: var(--color-surface-raised);
+  --line: var(--color-border);
+  --muted: var(--color-text-muted);
+  --text: var(--color-text);
+  --accent: var(--color-accent);
+  --accent2: var(--color-accent-strong);
+  --green: var(--color-success);
+}
+
+::selection {
+  color: #fff;
+  background: rgb(141 112 232 / 42%);
+}
