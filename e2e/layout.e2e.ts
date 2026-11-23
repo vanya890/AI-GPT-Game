@@ -34,7 +34,7 @@ test('library tools stay in a compact dialog without a nested sidebar scrollbar'
   await expect(tools.getByRole('button', { name: 'Экспорт резервной копии' })).toBeVisible()
   await expectNoViewportOverflow(page)
 
-  await tools.getByRole('button', { name: 'Закрыть' }).click()
+  await page.keyboard.press('Escape')
   await expect(tools).toHaveCount(0)
 })
 
