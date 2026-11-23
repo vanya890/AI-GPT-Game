@@ -91,6 +91,7 @@ function buildCard(character: Character, version: CardVersion): AnyRecord {
   const cardData: AnyRecord = {
     ...data,
     name: character.name,
+    role: character.role,
     description: character.description,
     personality: character.personality,
     scenario: character.scenario,

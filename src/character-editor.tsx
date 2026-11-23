@@ -92,10 +92,11 @@ export function CharacterEditor({ character, conversations, messages, memories, 
       if (!Array.isArray(parsedMemories) || !parsedMemories.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.conversationId === 'string' && typeof item.characterId === 'string' && typeof item.content === 'string' && ['event','fact'].includes(String(item.kind)) && typeof item.createdAt === 'number')) throw new Error('Память должна содержать корректные записи fact/event.')
       const nextRawData = {
         ...rawData,
-        name: name.trim(), description, personality, scenario, first_mes: greeting,
+        name: name.trim(), role, description, personality, scenario, first_mes: greeting,
         creator_notes: creatorNotes, mes_example: exampleDialogue, system_prompt: systemPrompt,
         post_history_instructions: postHistory, alternate_greetings: parsedGreetings, tags: parsedTags,
         extensions: parsedExtensions,
+        character_book: parsedLorebook,
       }
       const nextRaw = isRecord(parsedRaw.data) ? { ...parsedRaw, data: nextRawData } : nextRawData
       const imported = isRecord(character.extensions?.importedCard) ? character.extensions.importedCard : {}
