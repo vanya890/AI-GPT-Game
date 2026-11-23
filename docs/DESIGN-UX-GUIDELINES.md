@@ -26,10 +26,11 @@ This document records the UX principles used when changing the application shell
 1. The primary workspace is the conversation. Persistent navigation is limited to global navigation, the character list, local-storage status, and one entry point for library tools.
 2. Import, backup, export, avatar, and lorebook actions are secondary operations. They live in a contextual **Library tools** dialog instead of a long permanent sidebar.
 3. API settings remain available from the global header. They do not need a second entry in the character sidebar or chat header.
-4. The always-visible right status rail is removed from the chat workspace. Its useful information remains available in the character inspector and chat header.
-5. The character list and conversation history may scroll independently because they are separate, frequently used content regions. The sidebar action area must not become a second nested scroll container.
-6. Dialogs and the inspector own their own content scrolling. The page underneath remains fixed while the dialog is open.
-7. Native scrollbars are retained for keyboard, touch, assistive-technology, and platform behavior, but styled to match the dark violet palette. Forced-colors mode restores system scrollbar colors.
+4. Opening a conversation switches to a focused, full-width chat workspace. The navigation rail is hidden while chatting and a clear back action returns to the previous library screen. This removes the simultaneous character-list and message-history scrollbars from the active chat view.
+5. The always-visible right status rail is removed from the chat workspace. Its useful information remains available in the character inspector and chat header.
+6. The character list and conversation history may scroll independently on their respective library and chat screens. The sidebar action area must not become a second nested scroll container.
+7. Dialogs and the inspector own their own content scrolling. The page underneath remains fixed while the dialog is open.
+8. Native scrollbars are retained for keyboard, touch, assistive-technology, and platform behavior, but styled to match the dark violet palette. Forced-colors mode restores system scrollbar colors.
 
 ## Verification matrix
 
