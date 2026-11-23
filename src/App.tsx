@@ -183,8 +183,8 @@ export default function App() {
     const chats = await db.conversations.where('characterId').equals(character.id).sortBy('updatedAt')
     const chatIds = chats.map((chat) => chat.id)
     const [history, memory] = await Promise.all([
-      chatIds.length ? db.messages.where('conversationId').anyOf(chatIds).sortBy('createdAt').toArray() : Promise.resolve([] as ChatMessage[]),
-      db.memories.where('characterId').equals(character.id).sortBy('createdAt').toArray(),
+      chatIds.length ? db.messages.where('conversationId').anyOf(chatIds).sortBy('createdAt') : Promise.resolve([] as ChatMessage[]),
+      db.memories.where('characterId').equals(character.id).sortBy('createdAt'),
     ])
     setEditorConversations(chats)
     setEditorMessages(history)

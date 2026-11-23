@@ -99,7 +99,7 @@ export function CharacterEditor({ character, conversations, messages, memories, 
       const imported = isRecord(character.extensions?.importedCard) ? character.extensions.importedCard : {}
       const nextCharacter: Character = {
         ...character, name: name.trim(), role, description, personality, scenario, greeting, avatar,
-        visualProfile: parsedVisual as Character['visualProfile'],
+        visualProfile: parsedVisual as unknown as Character['visualProfile'],
         extensions: {
           ...parsedExtensions,
           lorebook: parsedLorebook,
