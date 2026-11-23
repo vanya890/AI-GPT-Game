@@ -33,3 +33,7 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: Browser layout regression tests
+        run: npm run test:e2e
