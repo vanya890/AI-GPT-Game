@@ -87,6 +87,7 @@ test('laptop and narrow viewports keep the interface compact without page overfl
     await openFirstCharacter(page)
     await expectNoViewportOverflow(page)
     await expect(page.locator('.right-panel')).toHaveCount(0)
+    await expect(page.locator('.sidebar')).toBeHidden()
 
     const composer = await page.locator('.composer-wrap').boundingBox()
     expect(composer).not.toBeNull()
