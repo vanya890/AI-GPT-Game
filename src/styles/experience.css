@@ -57,6 +57,23 @@
   overflow: hidden;
 }
 
+.workspace.chat-open {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workspace.chat-open .sidebar {
+  display: none;
+}
+
+.workspace.chat-open .chat-panel {
+  grid-column: 1;
+}
+
+.back-button {
+  display: grid;
+  flex: 0 0 36px;
+}
+
 .sidebar {
   min-height: 0;
   padding: 20px 14px 16px;
