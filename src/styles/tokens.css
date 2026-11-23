@@ -1,6 +1,9 @@
 /* MYTHOS design tokens. Legacy aliases keep existing feature styles visually stable. */
 :root {
   color-scheme: dark;
+  font-family: var(--font-ui);
+  color: var(--color-text);
+  background: var(--color-canvas);
 
   /* Surfaces */
   --color-canvas: #101014;
