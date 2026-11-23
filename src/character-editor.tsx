@@ -17,6 +17,11 @@ interface Props {
 type RecordValue = Record<string, unknown>
 const isRecord = (value: unknown): value is RecordValue => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const pretty = (value: unknown) => JSON.stringify(value ?? {}, null, 2)
+const emptyVisualProfile = {
+  summary: '', age: '', gender: '', species: '', bodyType: '', hair: '', eyes: '',
+  outfit: '', accessories: '', distinguishingFeatures: '', pose: '', expression: '', style: '',
+  positiveTags: [] as string[], negativeTags: [] as string[],
+}
 const asString = (value: unknown) => typeof value === 'string' ? value : ''
 
 function readCardData(character: Character): RecordValue {
@@ -57,8 +62,9 @@ export function CharacterEditor({ character, conversations, messages, memories, 
   const [postHistory, setPostHistory] = useState(asString(initialData.post_history_instructions))
   const [alternateGreetings, setAlternateGreetings] = useState(pretty(initialData.alternate_greetings ?? []))
   const [tags, setTags] = useState(pretty(initialData.tags ?? []))
-  const [visual, setVisual] = useState(pretty(character.visualProfile ?? {}))
+  const [visual, setVisual] = useState(pretty(character.visualProfile ?? emptyVisualProfile))
   const [extensions, setExtensions] = useState(pretty(initialData.extensions ?? {}))
+  const [lorebook, setLorebook] = useState(pretty(character.extensions?.lorebook ?? initialData.character_book ?? { entries: [] }))
   const [rawCard, setRawCard] = useState(pretty(readRawCard(character)))
   const [conversationJson, setConversationJson] = useState(pretty(conversations))
   const [messageJson, setMessageJson] = useState(pretty(messages))
@@ -76,6 +82,12 @@ export function CharacterEditor({ character, conversations, messages, memories, 
       const rawData = isRecord(parsedRaw.data) ? parsedRaw.data : parsedRaw
       const parsedVisual: unknown = JSON.parse(visual)
       if (!isRecord(parsedVisual)) throw new Error('Визуальный профиль должен быть JSON-объектом.')
+      for (const key of ['summary','age','gender','species','bodyType','hair','eyes','outfit','accessories','distinguishingFeatures','pose','expression','style']) {
+        if (typeof parsedVisual[key] !== 'string') throw new Error(`Поле visualProfile.${key} должно быть строкой.`)
+      }
+      for (const key of ['positiveTags','negativeTags']) {
+        if (!Array.isArray(parsedVisual[key]) || !(parsedVisual[key] as unknown[]).every((tag) => typeof tag === 'string')) throw new Error(`Поле visualProfile.${key} должно быть массивом строк.`)
+      }
       const parsedExtensions: unknown = JSON.parse(extensions)
       if (!isRecord(parsedExtensions)) throw new Error('Extensions должны быть JSON-объектом.')
       const parsedLorebook: unknown = JSON.parse(lorebook)
@@ -149,6 +161,7 @@ export function CharacterEditor({ character, conversations, messages, memories, 
           <label>Post-history instructions<textarea rows={7} value={postHistory} onChange={(e)=>setPostHistory(e.target.value)}/></label>
           <label>Alternate greetings · JSON<textarea className="tag-input" rows={5} value={alternateGreetings} onChange={(e)=>setAlternateGreetings(e.target.value)}/></label>
           <label>Tags · JSON-массив<textarea className="tag-input" rows={4} value={tags} onChange={(e)=>setTags(e.target.value)}/></label>
+          <label>Character Book / Lorebook · JSON<textarea className="tag-input editor-code-area" rows={14} value={lorebook} onChange={(e)=>setLorebook(e.target.value)}/></label>
         </>}
         {tab === 'appearance' && <>
           <div className="creator-section-heading"><span className="eyebrow">VISUAL IDENTITY</span><strong>Полный визуальный профиль</strong><small>Редактируется JSON-объектом, включая новые поля, которых ещё нет в стандартной форме.</small></div>
