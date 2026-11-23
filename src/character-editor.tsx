@@ -58,7 +58,7 @@ export function CharacterEditor({ character, conversations, messages, memories, 
   const [alternateGreetings, setAlternateGreetings] = useState(pretty(initialData.alternate_greetings ?? []))
   const [tags, setTags] = useState(pretty(initialData.tags ?? []))
   const [visual, setVisual] = useState(pretty(character.visualProfile ?? {}))
-  const [extensions, setExtensions] = useState(pretty(character.extensions ?? {}))
+  const [extensions, setExtensions] = useState(pretty(initialData.extensions ?? {}))
   const [rawCard, setRawCard] = useState(pretty(readRawCard(character)))
   const [conversationJson, setConversationJson] = useState(pretty(conversations))
   const [messageJson, setMessageJson] = useState(pretty(messages))
@@ -93,15 +93,16 @@ export function CharacterEditor({ character, conversations, messages, memories, 
         name: name.trim(), description, personality, scenario, first_mes: greeting,
         creator_notes: creatorNotes, mes_example: exampleDialogue, system_prompt: systemPrompt,
         post_history_instructions: postHistory, alternate_greetings: parsedGreetings, tags: parsedTags,
-        extensions: { ...(isRecord(rawData.extensions) ? rawData.extensions : {}), ...parsedExtensions },
+        extensions: parsedExtensions,
       }
       const nextRaw = isRecord(parsedRaw.data) ? { ...parsedRaw, data: nextRawData } : nextRawData
-      const imported = isRecord(parsedExtensions.importedCard) ? parsedExtensions.importedCard : {}
+      const imported = isRecord(character.extensions?.importedCard) ? character.extensions.importedCard : {}
       const nextCharacter: Character = {
         ...character, name: name.trim(), role, description, personality, scenario, greeting, avatar,
         visualProfile: parsedVisual as Character['visualProfile'],
         extensions: {
           ...parsedExtensions,
+          ...(character.extensions?.lorebook !== undefined ? { lorebook: character.extensions.lorebook } : {}),
           importedCard: { ...imported, raw: nextRaw },
         },
       }
