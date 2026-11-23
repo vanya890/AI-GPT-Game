@@ -449,3 +449,5 @@ summary:focus-visible {
   .character-creator-modal { max-height: calc(100dvh - 16px); padding: 16px; }
   .creator-mode-switch button { font-size: 10px; }
 }
+
+.creator-error { color: var(--color-danger) !important; }

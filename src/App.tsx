@@ -15,7 +15,7 @@ const emptyVisualDraft = {
   outfit: '', accessories: '', distinguishingFeatures: '', pose: '', expression: '', style: '',
   positiveTags: '', negativeTags: '',
 }
-const parseTags = (value: string) => [...new Set(value.split(/[\\n,]+/).map((tag) => tag.trim().replace(/^#/, '')).filter(Boolean))]
+const parseTags = (value: string) => [...new Set(value.split(/[\n,]+/).map((tag) => tag.trim().replace(/^#/, '')).filter(Boolean))]
 
 
 export default function App() {
@@ -44,6 +44,7 @@ export default function App() {
   const [creatorMode, setCreatorMode] = useState<'manual' | 'ai'>('manual')
   const [characterIdea, setCharacterIdea] = useState('')
   const [generatingCharacter, setGeneratingCharacter] = useState(false)
+  const [creatorError, setCreatorError] = useState('')
   const [visualDraft, setVisualDraft] = useState(emptyVisualDraft)
   const bottomRef = useRef<HTMLDivElement>(null)
   const characterFileRef = useRef<HTMLInputElement>(null)
@@ -132,7 +133,7 @@ export default function App() {
   async function generateCharacterWithAi() {
     if (!characterIdea.trim() || generatingCharacter) return
     setGeneratingCharacter(true)
-    setError('')
+    setCreatorError('')
     try {
       const draft = await generateCharacterDraft(settings, characterIdea)
       setNewCharacter({
@@ -144,9 +145,9 @@ export default function App() {
         positiveTags: draft.visualProfile.positiveTags.join(', '),
         negativeTags: draft.visualProfile.negativeTags.join(', '),
       })
-      setError('')
+      setCreatorError('')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Не удалось сгенерировать персонажа.')
+      setCreatorError(cause instanceof Error ? cause.message : 'Не удалось сгенерировать персонажа.')
     } finally { setGeneratingCharacter(false) }
   }
 
@@ -397,6 +398,7 @@ export default function App() {
             <label>Опиши идею персонажа<textarea value={characterIdea} onChange={(event) => setCharacterIdea(event.target.value)} rows={4} placeholder="Например: молодая механик с заброшенной космической станции, циничная с незнакомцами, но преданная друзьям. Скрывает, что умеет управлять древними технологиями..." /></label>
             <button className="primary-button" disabled={!characterIdea.trim() || generatingCharacter} onClick={() => void generateCharacterWithAi()}>{generatingCharacter ? <><Activity size={16}/> Генерирую карточку...</> : <><Sparkles size={16}/> Сгенерировать персонажа</>}</button>
             <p>Используется модель и API из настроек MYTHOS. Результат можно полностью отредактировать перед сохранением.</p>
+            {creatorError && <p className="creator-error" role="alert">{creatorError}</p>}
           </section>}
           <div className="creator-section-heading"><span className="eyebrow">CHARACTER PROFILE</span><strong>Основные сведения</strong></div>
           <div className="form-grid">

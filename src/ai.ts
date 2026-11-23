@@ -233,7 +233,7 @@ export async function generateCharacterDraft(settings: ProviderSettings, idea: s
   if (!apiKey) throw new Error('Введите API-ключ в настройках. Он хранится только в текущей сессии браузера.')
   if (!idea.trim()) throw new Error('Опишите идею персонажа перед генерацией.')
 
-  const baseUrl = settings.baseUrl.trim().replace(/\\/+$/, '')
+  const baseUrl = settings.baseUrl.trim().replace(/\/+$/, '')
   const url = `${baseUrl}/chat/completions`
   const messages = [
     {
