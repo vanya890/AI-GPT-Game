@@ -43,9 +43,9 @@ export function CharacterInspector({ character, memories, messages, model, baseU
   ]
 
   return <div className="inspector-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-    <section className="inspector">
+    <section className="inspector" role="dialog" aria-modal="true" aria-labelledby="inspector-title">
       <header className="inspector-header">
-        <div><span className="eyebrow">MYTHOS / LIVE INSPECTOR</span><h2>Исследование истории</h2><p>Наглядное состояние персонажа и доступных игровых данных</p></div>
+        <div><span className="eyebrow">MYTHOS / LIVE INSPECTOR</span><h2 id="inspector-title">Исследование истории</h2><p>Наглядное состояние персонажа и доступных игровых данных</p></div>
         <button className="icon-button" onClick={onClose} aria-label="Закрыть"><X size={19}/></button>
       </header>
       <nav className="inspector-tabs">{tabs.map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}><Icon size={15}/>{label}</button>)}</nav>
