@@ -79,6 +79,9 @@ function normalizeCharacter(raw: unknown, avatarImage?: string): Character {
     avatar: '✨',
     createdAt: Date.now(),
     extensions: characterExtensions,
+    visualProfile: isRecord(extensions.mythos) && isRecord(extensions.mythos.visualProfile)
+      ? extensions.mythos.visualProfile as Character['visualProfile']
+      : undefined,
   }
 }
 
@@ -92,7 +95,19 @@ function buildCard(character: Character, version: CardVersion): AnyRecord {
     personality: character.personality,
     scenario: character.scenario,
     first_mes: character.greeting,
-    extensions: isRecord(data.extensions) ? data.extensions : {},
+    extensions: {
+      ...(isRecord(data.extensions) ? data.extensions : {}),
+      ...(character.visualProfile ? {
+        mythos: {
+          ...(isRecord(data.extensions) && isRecord(data.extensions.mythos) ? data.extensions.mythos : {}),
+          visualProfile: character.visualProfile,
+        },
+      } : {}),
+    },
+    ...(character.visualProfile ? { tags: [...new Set([
+      ...(Array.isArray(data.tags) ? data.tags.filter((tag): tag is string => typeof tag === 'string') : []),
+      ...character.visualProfile.positiveTags,
+    ])] } : {}),
   }
   const lorebook = character.extensions?.lorebook
   if (lorebook) cardData.character_book = normalizeLorebookForCard(lorebook)
