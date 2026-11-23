@@ -16,22 +16,29 @@ async function openFirstCharacter(page: import('@playwright/test').Page) {
   await expect(page.locator('.composer-wrap')).toBeVisible()
 }
 
-test('short desktop viewport keeps the composer inside the viewport and scrolls sidebar actions internally', async ({ page }) => {
+test('short desktop viewport keeps the composer visible and secondary tools out of the sidebar', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 })
   await page.goto('/')
   await openFirstCharacter(page)
   await expectNoViewportOverflow(page)
 
-  const sidebarActions = page.locator('.sidebar-bottom')
-  const scrollState = await sidebarActions.evaluate((element) => ({
+  const sidebar = page.locator('.sidebar-bottom')
+  const sidebarScroll = await sidebar.evaluate((element) => ({
     clientHeight: element.clientHeight,
     scrollHeight: element.scrollHeight,
   }))
-  expect(scrollState.scrollHeight).toBeGreaterThan(scrollState.clientHeight)
+  expect(sidebarScroll.scrollHeight).toBeLessThanOrEqual(sidebarScroll.clientHeight + 1)
+  await expect(page.getByRole('button', { name: 'Инструменты библиотеки' })).toBeVisible()
+  await expect(page.locator('.right-panel')).toHaveCount(0)
 
-  await sidebarActions.evaluate((element) => { element.scrollTop = element.scrollHeight })
-  await expect(page.getByRole('button', { name: 'Подключение AI API' })).toBeVisible()
+  await page.getByRole('button', { name: 'Инструменты библиотеки' }).click()
+  const tools = page.getByRole('dialog', { name: 'Импорт и экспорт' })
+  await expect(tools).toBeVisible()
+  await expect(tools.getByRole('button', { name: 'Экспорт резервной копии' })).toBeVisible()
   await expectNoViewportOverflow(page)
+
+  await tools.getByRole('button', { name: 'Закрыть' }).click()
+  await expect(tools).toHaveCount(0)
 
   const composer = await page.locator('.composer-wrap').boundingBox()
   expect(composer).not.toBeNull()
@@ -54,4 +61,22 @@ test('wide desktop chat has no document overflow', async ({ page }) => {
   await page.goto('/')
   await openFirstCharacter(page)
   await expectNoViewportOverflow(page)
+})
+
+test('laptop and narrow viewports keep the interface compact without page overflow', async ({ page }) => {
+  for (const viewport of [
+    { width: 1024, height: 768 },
+    { width: 800, height: 700 },
+    { width: 320, height: 568 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await page.goto('/')
+    await openFirstCharacter(page)
+    await expectNoViewportOverflow(page)
+    await expect(page.locator('.right-panel')).toHaveCount(0)
+
+    const composer = await page.locator('.composer-wrap').boundingBox()
+    expect(composer).not.toBeNull()
+    expect(composer!.y + composer!.height).toBeLessThanOrEqual(viewport.height)
+  }
 })
