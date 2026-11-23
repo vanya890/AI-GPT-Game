@@ -31,6 +31,7 @@ export default function App() {
   const [createOpen, setCreateOpen] = useState(false)
   const [mobileChat, setMobileChat] = useState(false)
   const [inspectorOpen, setInspectorOpen] = useState(false)
+  const [libraryToolsOpen, setLibraryToolsOpen] = useState(false)
   const [newCharacter, setNewCharacter] = useState({ name: '', role: '', description: '', personality: '', scenario: '', greeting: '' })
   const bottomRef = useRef<HTMLDivElement>(null)
   const characterFileRef = useRef<HTMLInputElement>(null)
@@ -253,7 +254,20 @@ export default function App() {
             </div>)}
             {!characters.length && <p className="muted">Пока нет персонажей.</p>}
           </div>
-          <div className="sidebar-bottom"><input ref={characterFileRef} type="file" accept=".json,.png,.charx,.txt,application/json,image/png,text/plain" hidden onChange={(event) => void handleCharacterImport(event.target.files?.[0])} /><input ref={lorebookFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => void handleLorebookImport(event.target.files?.[0])} /><input ref={avatarFileRef} type="file" accept=".png,image/png" hidden onChange={(event) => void handleAvatarImport(event.target.files?.[0])} /><input ref={backupFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => void handleBackupImport(event.target.files?.[0])} /><div className="storage-card"><div className="storage-icon"><Shield size={17} /></div><div><strong>Локальное хранилище</strong><span>Данные остаются в браузере</span></div><Check size={16} className="green" /></div><button className="nav-item" onClick={() => characterFileRef.current?.click()}><Plus size={17} /> Импорт персонажа (JSON / PNG / CHARX / TXT)</button><button className="nav-item" onClick={() => void handleBackupExport()}><Shield size={17} /> Экспорт резервной копии</button><button className="nav-item" onClick={() => backupFileRef.current?.click()}><Activity size={17} /> Восстановить резервную копию</button>{activeCharacter && <><button className="nav-item" onClick={() => downloadBlob(exportCharacterCard(activeCharacter, "v2"), activeCharacter.name + ".v2.json")}><Bot size={17} /> Экспорт JSON V2</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterCard(activeCharacter, "v3"), activeCharacter.name + ".v3.json")}><Bot size={17} /> Экспорт JSON V3</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterCharx(activeCharacter), activeCharacter.name + ".charx")}><Bot size={17} /> Экспорт CHARX</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterText(activeCharacter), activeCharacter.name + ".txt")}><Bot size={17} /> Экспорт TXT</button><button className="nav-item" onClick={() => avatarFileRef.current?.click()}><Bot size={17} /> Загрузить PNG-аватар для карточки</button><button className="nav-item" onClick={() => void exportCharacterPng(activeCharacter).then((blob) => downloadBlob(blob, activeCharacter.name + ".png")).catch((cause) => setError(cause instanceof Error ? cause.message : "Не удалось экспортировать PNG."))}><Bot size={17} /> Экспорт PNG-карточки</button><button className="nav-item" onClick={() => downloadBlob(exportCharacterLorebook(activeCharacter), activeCharacter.name + ".lorebook.json")}><BookOpen size={17} /> Экспорт лорбука</button><button className="nav-item" onClick={() => lorebookFileRef.current?.click()}><BookOpen size={17} /> Импорт лорбука</button><button className="nav-item" onClick={() => setInspectorOpen(true)}><Eye size={17} /> Исследовать персонажа и память</button></>}<button className="nav-item" onClick={() => setSettingsOpen(true)}><Settings2 size={17} /> Подключение AI API</button></div>
+          <div className="sidebar-bottom">
+            <input ref={characterFileRef} type="file" accept=".json,.png,.charx,.txt,application/json,image/png,text/plain" hidden onChange={(event) => void handleCharacterImport(event.target.files?.[0])} />
+            <input ref={lorebookFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => void handleLorebookImport(event.target.files?.[0])} />
+            <input ref={avatarFileRef} type="file" accept=".png,image/png" hidden onChange={(event) => void handleAvatarImport(event.target.files?.[0])} />
+            <input ref={backupFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => void handleBackupImport(event.target.files?.[0])} />
+            <div className="storage-card">
+              <div className="storage-icon"><Shield size={17} /></div>
+              <div><strong>Локальное хранилище</strong><span>Данные остаются в браузере</span></div>
+              <Check size={16} className="green" />
+            </div>
+            <button className="nav-item library-tools-trigger" onClick={() => setLibraryToolsOpen(true)}>
+              <Library size={17} /> Инструменты библиотеки <span><ChevronDown size={14}/></span>
+            </button>
+          </div>
         </aside>
 
         <section className="chat-panel">
@@ -275,7 +289,7 @@ export default function App() {
             </div>
           </div> : view === 'characters' ? <div className="catalog-page"><div className="catalog-heading"><span className="eyebrow">CHARACTER LIBRARY</span><h1>Каталог персонажей</h1><p>Выбери персонажа в боковой панели или создай нового. Сохранённые карточки доступны локально.</p></div><div className="catalog-empty"><Compass size={28}/><strong>{characters.length} персонажей в библиотеке</strong><span>Выбери карточку слева, чтобы открыть историю.</span><button className="primary-button" onClick={() => setCreateOpen(true)}><Plus size={16}/> Создать персонажа</button></div></div> : !activeCharacter ? <div className="welcome-screen"><div className="welcome-orb"><Sparkles size={30} /></div><span className="eyebrow">A WORLD THAT REMEMBERS</span><h1>Твоя история.<br /><em>Твои правила.</em></h1><p>Выбери персонажа, чтобы начать диалог. Его характер и воспоминания будут формировать вашу общую историю.</p><button className="primary-button" onClick={() => setCreateOpen(true)}><Plus size={17} /> Создать персонажа</button><div className="feature-row"><span><MessageCircle size={15} /> Живые диалоги</span><span><Activity size={15} /> Память событий</span><span><Shield size={15} /> Локальные данные</span></div></div> :
           <>
-            <div className="chat-header"><button className="back-button" onClick={() => setMobileChat(false)}><ArrowLeft size={18} /></button><CharacterAvatar character={activeCharacter} className="avatar large"/><div className="chat-person"><strong>{activeCharacter.name}</strong><span><i /> {activeCharacter.role}</span></div><div className="chat-header-actions"><span className="memory-indicator"><Activity size={14} /> {memories.length} воспоминаний</span><button className="icon-button" onClick={() => setInspectorOpen(true)} aria-label="Исследовать персонажа"><Eye size={18}/></button><button className="icon-button" onClick={() => setSettingsOpen(true)}><Settings2 size={18} /></button></div></div>
+            <div className="chat-header"><button className="back-button" onClick={() => setMobileChat(false)}><ArrowLeft size={18} /></button><CharacterAvatar character={activeCharacter} className="avatar large"/><div className="chat-person"><strong>{activeCharacter.name}</strong><span><i /> {activeCharacter.role}</span></div><div className="chat-header-actions"><span className="memory-indicator"><Activity size={14} /> {memories.length} воспоминаний</span><button className="icon-button" onClick={() => setInspectorOpen(true)} aria-label="Исследовать персонажа"><Eye size={18}/></button></div></div>
             <div className="scene-banner"><span>ТЕКУЩАЯ СЦЕНА</span><p>{activeCharacter.scenario}</p></div>
             <div className="messages">
               {messages.length === 0 && <div className="first-message"><CharacterAvatar character={activeCharacter} className="avatar"/><strong>{activeCharacter.name}</strong><p>{activeCharacter.greeting}</p></div>}
@@ -287,8 +301,31 @@ export default function App() {
             <div className="composer-wrap"><div className="composer"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void sendMessage() } }} placeholder="Напиши сообщение... (Enter — отправить, Shift + Enter — новая строка)" rows={2} /><button className="send-button" onClick={() => void sendMessage()} disabled={!draft.trim() || busy}><Send size={18} /></button></div><div className="composer-hint"><span>AI может ошибаться. История сохраняется локально.</span><span>OPENAI-COMPATIBLE API <ChevronDown size={12} /></span></div></div>
           </>}
         </section>
-        <aside className="right-panel"><div className="right-title"><span className="eyebrow">WORLD STATUS</span><h3>Панель истории</h3></div><div className="right-card"><div className="right-card-icon"><Activity size={18} /></div><div><strong>Память персонажа</strong><span>{memories.length} сохранённых событий</span></div></div><div className="right-card"><div className="right-card-icon"><MessageCircle size={18} /></div><div><strong>Текущий диалог</strong><span>{messages.length} сообщений</span></div></div><div className="right-card"><div className="right-card-icon"><Bot size={18} /></div><div><strong>AI-провайдер</strong><span>{settings.model}</span></div></div><div className="memory-preview"><span className="eyebrow">RECENT MEMORIES</span>{memories.slice(-4).reverse().map((memory) => <div className="memory-item" key={memory.id}><i /><p>{memory.content.slice(0, 105)}{memory.content.length > 105 ? '…' : ''}</p></div>)}{!memories.length && <p className="muted">Здесь появятся воспоминания о ваших разговорах.</p>}</div><div className="right-footer"><Shield size={14} /> Данные хранятся в IndexedDB</div></aside>
+
       </main>
+
+      {libraryToolsOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setLibraryToolsOpen(false) }}>
+        <section className="modal library-tools-modal" role="dialog" aria-modal="true" aria-labelledby="library-tools-title">
+          <div className="modal-heading"><div><span className="eyebrow">LIBRARY TOOLS</span><h2 id="library-tools-title">Импорт и экспорт</h2></div><button className="icon-button" onClick={() => setLibraryToolsOpen(false)} aria-label="Закрыть"><X size={19}/></button></div>
+          <p className="tools-intro">Дополнительные операции находятся здесь и не занимают место в рабочей панели.</p>
+          <div className="tool-group"><span className="eyebrow">БИБЛИОТЕКА И РЕЗЕРВНЫЕ КОПИИ</span>
+            <button className="tool-action" onClick={() => characterFileRef.current?.click()}><Plus size={16}/> Импорт персонажа <small>JSON · PNG · CHARX · TXT</small></button>
+            <button className="tool-action" onClick={() => void handleBackupExport()}><Shield size={16}/> Экспорт резервной копии</button>
+            <button className="tool-action" onClick={() => backupFileRef.current?.click()}><Activity size={16}/> Восстановить резервную копию</button>
+          </div>
+          {activeCharacter && <div className="tool-group"><span className="eyebrow">ТЕКУЩИЙ ПЕРСОНАЖ · {activeCharacter.name}</span>
+            <button className="tool-action" onClick={() => downloadBlob(exportCharacterCard(activeCharacter, "v2"), activeCharacter.name + ".v2.json")}><Bot size={16}/> Экспорт карточки JSON V2</button>
+            <button className="tool-action" onClick={() => downloadBlob(exportCharacterCard(activeCharacter, "v3"), activeCharacter.name + ".v3.json")}><Bot size={16}/> Экспорт карточки JSON V3</button>
+            <button className="tool-action" onClick={() => downloadBlob(exportCharacterCharx(activeCharacter), activeCharacter.name + ".charx")}><Bot size={16}/> Экспорт CHARX</button>
+            <button className="tool-action" onClick={() => downloadBlob(exportCharacterText(activeCharacter), activeCharacter.name + ".txt")}><Bot size={16}/> Экспорт TXT</button>
+            <button className="tool-action" onClick={() => avatarFileRef.current?.click()}><UserRound size={16}/> Загрузить PNG-аватар</button>
+            <button className="tool-action" onClick={() => void exportCharacterPng(activeCharacter).then((blob) => downloadBlob(blob, activeCharacter.name + ".png")).catch((cause) => setError(cause instanceof Error ? cause.message : "Не удалось экспортировать PNG."))}><Bot size={16}/> Экспорт PNG-карточки</button>
+            <button className="tool-action" onClick={() => downloadBlob(exportCharacterLorebook(activeCharacter), activeCharacter.name + ".lorebook.json")}><BookOpen size={16}/> Экспорт лорбука</button>
+            <button className="tool-action" onClick={() => lorebookFileRef.current?.click()}><BookOpen size={16}/> Импорт лорбука</button>
+            <button className="tool-action" onClick={() => { setLibraryToolsOpen(false); setInspectorOpen(true) }}><Eye size={16}/> Исследовать персонажа и память</button>
+          </div>}
+        </section>
+      </div>}
 
       {inspectorOpen && activeCharacter && <CharacterInspector character={activeCharacter} memories={memories} messages={messages} model={settings.model} baseUrl={settings.baseUrl} onClose={() => setInspectorOpen(false)} />}
 
