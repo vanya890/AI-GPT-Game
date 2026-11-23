@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, ArrowLeft, BookOpen, Bot, Check, ChevronDown, CircleHelp, Compass, Eye, MessageCircle, Plus, Send, Settings2, Shield, Sparkles, Trash2, UserRound, X } from 'lucide-react'
+import { Activity, ArrowLeft, BookOpen, Bot, Check, ChevronDown, CircleHelp, Compass, Eye, Home, Library, MessageCircle, Plus, Send, Settings2, Shield, Sparkles, Trash2, UserRound, X } from 'lucide-react'
 import { db, seedCharacters } from './db'
 import { exportBackup, importBackup } from './backup'
 import { attachLorebook, exportCharacterCard, exportCharacterCharx, exportCharacterLorebook, exportCharacterPng, exportCharacterText, importCharacterFile, importLorebookFile } from './character-cards'
@@ -13,6 +13,8 @@ const makeId = () => crypto.randomUUID()
 
 export default function App() {
   const [characters, setCharacters] = useState<Character[]>([])
+  const [conversations, setConversations] = useState<Conversation[]>([])
+  const [view, setView] = useState<'home' | 'characters' | 'worlds' | 'chat'>('home')
   const [activeCharacter, setActiveCharacter] = useState<Character | null>(null)
   const [conversation, setConversation] = useState<Conversation | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -37,7 +39,7 @@ export default function App() {
   const avatarFileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    void seedCharacters().then(() => db.characters.orderBy('createdAt').toArray()).then(setCharacters)
+    void seedCharacters().then(async () => { setCharacters(await db.characters.orderBy('createdAt').toArray()); setConversations(await db.conversations.orderBy('updatedAt').reverse().toArray()) })
   }, [])
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, busy])
@@ -45,18 +47,26 @@ export default function App() {
 
   const activeConversation = useMemo(() => conversation, [conversation])
 
-  async function openCharacter(character: Character) {
+  async function openConversation(current: Conversation) {
+    const character = await db.characters.get(current.characterId)
+    if (!character) { setError('Персонаж этого диалога не найден.'); return }
     setActiveCharacter(character)
+    setConversation(current)
+    setView('chat')
     setMobileChat(true)
     setError('')
-    const existing = await db.conversations.where('characterId').equals(character.id).first()
-    const current = existing ?? { id: makeId(), characterId: character.id, title: 'Новая история', updatedAt: Date.now() }
-    if (!existing) await db.conversations.add(current)
-    setConversation(current)
     const history = await db.messages.where('conversationId').equals(current.id).sortBy('createdAt')
     setMessages(history)
     const memory = await db.memories.where('characterId').equals(character.id).sortBy('createdAt')
     setMemories(memory)
+  }
+
+  async function openCharacter(character: Character) {
+    const existing = await db.conversations.where('characterId').equals(character.id).sortBy('updatedAt')
+    const current = existing[existing.length - 1] ?? { id: makeId(), characterId: character.id, title: 'Новая история', updatedAt: Date.now() }
+    if (!existing.length) await db.conversations.add(current)
+    setConversations(await db.conversations.orderBy('updatedAt').reverse().toArray())
+    await openConversation(current)
   }
 
   async function sendMessage() {
@@ -69,6 +79,7 @@ export default function App() {
     setMessages(nextHistory)
     await db.messages.add(userMessage)
     await db.conversations.update(activeConversation.id, { updatedAt: Date.now() })
+    setConversations(await db.conversations.orderBy('updatedAt').reverse().toArray())
     setBusy(true)
     try {
       const turn = await generateReply(settings, activeCharacter, nextHistory.slice(-40), memories)
@@ -101,6 +112,7 @@ export default function App() {
     }
     await db.characters.add(character)
     setCharacters((current) => [...current, character])
+    setView('characters')
     setCreateOpen(false)
     setNewCharacter({ name: '', role: '', description: '', personality: '', scenario: '', greeting: '' })
   }
@@ -117,6 +129,7 @@ export default function App() {
       }
     })
     setCharacters((current) => current.filter((item) => item.id !== character.id))
+    setConversations(await db.conversations.orderBy('updatedAt').reverse().toArray())
     if (activeCharacter?.id === character.id) {
       setActiveCharacter(null); setConversation(null); setMessages([]); setMobileChat(false)
     }
@@ -199,6 +212,7 @@ export default function App() {
       setMemories([])
       setMobileChat(false)
       setCharacters(await db.characters.orderBy('createdAt').toArray())
+      setConversations(await db.conversations.orderBy('updatedAt').reverse().toArray())
       setError('')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось восстановить резервную копию.')
@@ -227,7 +241,11 @@ export default function App() {
       <main className={`workspace ${mobileChat ? 'chat-open' : ''}`}>
         <aside className="sidebar">
           <div className="section-heading"><div><span className="eyebrow">YOUR UNIVERSE</span><h2>Персонажи</h2></div><button className="add-button" onClick={() => setCreateOpen(true)} aria-label="Создать персонажа"><Plus size={18} /></button></div>
-          <button className="nav-item selected"><Compass size={17} /> Каталог персонажей <span>{characters.length}</span></button>
+          <nav className="main-navigation">
+            <button className={`nav-item ${view === 'home' ? 'selected' : ''}`} onClick={() => { setView('home'); setMobileChat(false) }}><Home size={17} /> Главная</button>
+            <button className={`nav-item ${view === 'characters' ? 'selected' : ''}`} onClick={() => { setView('characters'); setMobileChat(false) }}><Compass size={17} /> Каталог персонажей <span>{characters.length}</span></button>
+            <button className={`nav-item ${view === 'worlds' ? 'selected' : ''}`} onClick={() => { setView('worlds'); setMobileChat(false) }}><Library size={17} /> Каталог миров / чатов <span>{conversations.length}</span></button>
+          </nav>
           <div className="character-list">
             {characters.map((character) => <div className={`character-card ${activeCharacter?.id === character.id ? 'active' : ''}`} key={character.id}>
               <button className="character-select" onClick={() => void openCharacter(character)}><CharacterAvatar character={character} className="avatar"/><div className="character-info"><strong>{character.name}</strong><span>{character.role}</span><small>{character.description}</small></div></button>
@@ -239,7 +257,23 @@ export default function App() {
         </aside>
 
         <section className="chat-panel">
-          {!activeCharacter ? <div className="welcome-screen"><div className="welcome-orb"><Sparkles size={30} /></div><span className="eyebrow">A WORLD THAT REMEMBERS</span><h1>Твоя история.<br /><em>Твои правила.</em></h1><p>Выбери персонажа, чтобы начать диалог. Его характер и воспоминания будут формировать вашу общую историю.</p><button className="primary-button" onClick={() => setCreateOpen(true)}><Plus size={17} /> Создать персонажа</button><div className="feature-row"><span><MessageCircle size={15} /> Живые диалоги</span><span><Activity size={15} /> Память событий</span><span><Shield size={15} /> Локальные данные</span></div></div> :
+          {view === 'home' ? <div className="home-dashboard">
+            <div className="home-hero"><span className="eyebrow">MYTHOS / YOUR UNIVERSE</span><h1>Твоя история.<br/><em>Твои миры.</em></h1><p>Единое пространство для персонажей, диалогов и интерактивных историй.</p></div>
+            <div className="home-shortcuts">
+              <button className="home-shortcut" onClick={() => setView('characters')}><div className="shortcut-icon"><Compass size={22}/></div><strong>Персонажи</strong><span>{characters.length} сохранено</span><small>Открыть каталог персонажей</small></button>
+              <button className="home-shortcut" onClick={() => setView('worlds')}><div className="shortcut-icon"><Library size={22}/></div><strong>Миры и чаты</strong><span>{conversations.length} историй</span><small>Продолжить существующий диалог</small></button>
+              <button className="home-shortcut" onClick={() => setCreateOpen(true)}><div className="shortcut-icon"><Plus size={22}/></div><strong>Новый персонаж</strong><span>Создать карточку</span><small>Начать новую историю</small></button>
+            </div>
+            <div className="home-recent"><div className="home-section-title"><div><span className="eyebrow">CONTINUE YOUR STORY</span><h2>Недавние диалоги</h2></div><button onClick={() => setView('worlds')}>Все диалоги <ArrowLeft size={14}/></button></div>
+              {conversations.slice(0,4).map((chat) => { const character = characters.find((item) => item.id === chat.characterId); return <button className="recent-chat" key={chat.id} onClick={() => void openConversation(chat)}><CharacterAvatar character={character ?? ({name:'?',avatar:'?',extensions:{}} as Character)} className="avatar"/><span><strong>{chat.title || 'Без названия'}</strong><small>{character?.name ?? 'Персонаж удалён'} · {new Date(chat.updatedAt).toLocaleString()}</small></span><ArrowLeft size={15}/></button> })}
+              {!conversations.length && <p className="muted">Пока нет диалогов. Выберите персонажа, чтобы начать первую историю.</p>}
+            </div>
+          </div> : view === 'worlds' ? <div className="catalog-page">
+            <div className="catalog-heading"><span className="eyebrow">YOUR STORIES</span><h1>Миры и чаты</h1><p>Все сохранённые диалоги. Каждая запись открывает конкретную историю с её собственной перепиской.</p></div>
+            <div className="world-catalog">{conversations.map((chat) => { const character = characters.find((item) => item.id === chat.characterId); return <button className="world-card" key={chat.id} onClick={() => void openConversation(chat)}><CharacterAvatar character={character ?? ({name:'?',avatar:'?',extensions:{}} as Character)} className="avatar world-avatar"/><span className="world-card-main"><strong>{chat.title || 'Без названия'}</strong><small>{character?.name ?? 'Персонаж не найден'}</small><small>Обновлено: {new Date(chat.updatedAt).toLocaleString()}</small></span><span className="world-card-open">Открыть <ArrowLeft size={14}/></span></button> })}
+              {!conversations.length && <div className="catalog-empty"><Library size={28}/><strong>Пока нет сохранённых миров</strong><span>Начни диалог с персонажем, и он появится здесь.</span><button className="primary-button" onClick={() => setView('characters')}>Перейти к персонажам</button></div>}
+            </div>
+          </div> : view === 'characters' && !activeCharacter ? <div className="catalog-page"><div className="catalog-heading"><span className="eyebrow">CHARACTER LIBRARY</span><h1>Каталог персонажей</h1><p>Выбери персонажа в боковой панели или создай нового. Сохранённые карточки доступны локально.</p></div><div className="catalog-empty"><Compass size={28}/><strong>{characters.length} персонажей в библиотеке</strong><span>Выбери карточку слева, чтобы открыть историю.</span><button className="primary-button" onClick={() => setCreateOpen(true)}><Plus size={16}/> Создать персонажа</button></div></div> : !activeCharacter ? <div className="welcome-screen"><div className="welcome-orb"><Sparkles size={30} /></div><span className="eyebrow">A WORLD THAT REMEMBERS</span><h1>Твоя история.<br /><em>Твои правила.</em></h1><p>Выбери персонажа, чтобы начать диалог. Его характер и воспоминания будут формировать вашу общую историю.</p><button className="primary-button" onClick={() => setCreateOpen(true)}><Plus size={17} /> Создать персонажа</button><div className="feature-row"><span><MessageCircle size={15} /> Живые диалоги</span><span><Activity size={15} /> Память событий</span><span><Shield size={15} /> Локальные данные</span></div></div> :
           <>
             <div className="chat-header"><button className="back-button" onClick={() => setMobileChat(false)}><ArrowLeft size={18} /></button><CharacterAvatar character={activeCharacter} className="avatar large"/><div className="chat-person"><strong>{activeCharacter.name}</strong><span><i /> {activeCharacter.role}</span></div><div className="chat-header-actions"><span className="memory-indicator"><Activity size={14} /> {memories.length} воспоминаний</span><button className="icon-button" onClick={() => setInspectorOpen(true)} aria-label="Исследовать персонажа"><Eye size={18}/></button><button className="icon-button" onClick={() => setSettingsOpen(true)}><Settings2 size={18} /></button></div></div>
             <div className="scene-banner"><span>ТЕКУЩАЯ СЦЕНА</span><p>{activeCharacter.scenario}</p></div>
