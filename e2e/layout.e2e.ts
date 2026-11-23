@@ -16,11 +16,9 @@ async function openFirstCharacter(page: import('@playwright/test').Page) {
   await expect(page.locator('.composer-wrap')).toBeVisible()
 }
 
-test('short desktop viewport keeps the composer visible and secondary tools out of the sidebar', async ({ page }) => {
+test('library tools stay in a compact dialog without a nested sidebar scrollbar', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 })
   await page.goto('/')
-  await openFirstCharacter(page)
-  await expectNoViewportOverflow(page)
 
   const sidebar = page.locator('.sidebar-bottom')
   const sidebarScroll = await sidebar.evaluate((element) => ({
@@ -29,7 +27,6 @@ test('short desktop viewport keeps the composer visible and secondary tools out 
   }))
   expect(sidebarScroll.scrollHeight).toBeLessThanOrEqual(sidebarScroll.clientHeight + 1)
   await expect(page.getByRole('button', { name: 'Инструменты библиотеки' })).toBeVisible()
-  await expect(page.locator('.right-panel')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Инструменты библиотеки' }).click()
   const tools = page.getByRole('dialog', { name: 'Импорт и экспорт' })
@@ -39,10 +36,26 @@ test('short desktop viewport keeps the composer visible and secondary tools out 
 
   await tools.getByRole('button', { name: 'Закрыть' }).click()
   await expect(tools).toHaveCount(0)
+})
+
+test('desktop chat uses a focused workspace with a single primary content scroller', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 })
+  await page.goto('/')
+  await openFirstCharacter(page)
+  await expectNoViewportOverflow(page)
+
+  await expect(page.locator('.workspace')).toHaveClass(/chat-open/)
+  await expect(page.locator('.sidebar')).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Вернуться к библиотеке' })).toBeVisible()
+  await expect(page.locator('.right-panel')).toHaveCount(0)
 
   const composer = await page.locator('.composer-wrap').boundingBox()
   expect(composer).not.toBeNull()
   expect(composer!.y + composer!.height).toBeLessThanOrEqual(600)
+
+  await page.getByRole('button', { name: 'Вернуться к библиотеке' }).click()
+  await expect(page.locator('.sidebar')).toBeVisible()
+  await expect(page.locator('.composer-wrap')).toHaveCount(0)
 })
 
 test('mobile chat fills the available viewport without creating page-level scrollbars', async ({ page }) => {
