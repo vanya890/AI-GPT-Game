@@ -144,5 +144,5 @@ test('character catalog exposes full editor, clone and copy actions', async ({ p
   const initialCardCount = await page.locator('.library-character-card').count()
   await firstCard.getByRole('button', { name: /Клонировать/ }).click()
   await expect(page.locator('.library-character-card')).toHaveCount(initialCardCount + 1)
-  await expect(page.getByText(/\(копия\)/)).toBeVisible()
+  await expect(page.locator('.library-character-card').last().getByText(/\(копия\)/)).toBeVisible()
 })
