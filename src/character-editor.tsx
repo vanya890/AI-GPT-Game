@@ -102,7 +102,7 @@ export function CharacterEditor({ character, conversations, messages, memories, 
         visualProfile: parsedVisual as Character['visualProfile'],
         extensions: {
           ...parsedExtensions,
-          ...(character.extensions?.lorebook !== undefined ? { lorebook: character.extensions.lorebook } : {}),
+          lorebook: parsedLorebook,
           importedCard: { ...imported, raw: nextRaw },
         },
       }

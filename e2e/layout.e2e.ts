@@ -121,3 +121,27 @@ test('design tokens and component controls remain available at increased UI dens
   await expect(page.locator('.composer textarea')).toBeVisible()
   await expectNoViewportOverflow(page)
 })
+
+
+test('character catalog exposes full editor, clone and copy actions', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await page.getByRole('button', { name: /Каталог персонажей/ }).click()
+  const firstCard = page.locator('.library-character-card').first()
+  await expect(firstCard).toBeVisible()
+  await expect(firstCard.getByRole('button', { name: /Редактировать/ })).toBeVisible()
+  await firstCard.getByRole('button', { name: /Редактировать/ }).click()
+  const editor = page.getByRole('dialog', { name: 'Редактор персонажа' })
+  await expect(editor).toBeVisible()
+  for (const tab of ['Профиль','Промпты и сюжет','Внешность','Истории и память','Все данные JSON']) {
+    await editor.getByRole('button', { name: tab }).click()
+  }
+  await expect(editor.getByLabel('Character Card JSON')).toBeVisible()
+  await editor.getByRole('button', { name: 'Сохранить изменения' }).click()
+  await expect(editor).toHaveCount(0)
+  await expectNoViewportOverflow(page)
+
+  await firstCard.getByRole('button', { name: /Клонировать/ }).click()
+  await expect(page.locator('.library-character-card')).toHaveCount(3)
+  await expect(page.getByText(/\(копия\)/)).toBeVisible()
+})

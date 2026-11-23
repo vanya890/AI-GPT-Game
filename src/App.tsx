@@ -195,8 +195,19 @@ export default function App() {
   async function saveCharacterEditor(updated: Character, chats: Conversation[], history: ChatMessage[], memory: MemoryEntry[]) {
     const chatIds = new Set(chats.map((chat) => chat.id))
     if (chats.some((chat) => chat.characterId !== updated.id)) throw new Error('Нельзя привязать к персонажу чужую историю.')
+    if (new Set(chats.map((chat) => chat.id)).size !== chats.length || new Set(history.map((item) => item.id)).size !== history.length || new Set(memory.map((item) => item.id)).size !== memory.length) throw new Error('В редакторе обнаружены повторяющиеся ID.')
     if (history.some((message) => !chatIds.has(message.conversationId))) throw new Error('Каждое сообщение должно ссылаться на историю этого персонажа.')
     if (memory.some((entry) => entry.characterId !== updated.id || !chatIds.has(entry.conversationId))) throw new Error('Каждое воспоминание должно ссылаться на персонажа и его историю.')
+    const oldChats = await db.conversations.where('characterId').equals(updated.id).toArray()
+    const oldChatIds = new Set(oldChats.map((chat) => chat.id))
+    const [conflictingChats, conflictingMessages, conflictingMemories] = await Promise.all([
+      db.conversations.bulkGet(chats.map((item) => item.id)),
+      db.messages.bulkGet(history.map((item) => item.id)),
+      db.memories.bulkGet(memory.map((item) => item.id)),
+    ])
+    if (conflictingChats.some((item) => item && !oldChatIds.has(item.id))) throw new Error('ID истории уже используется другим персонажем.')
+    if (conflictingMessages.some((item) => item && !oldChatIds.has(item.conversationId))) throw new Error('ID сообщения уже используется в другой истории.')
+    if (conflictingMemories.some((item) => item && item.characterId !== updated.id)) throw new Error('ID воспоминания уже используется другим персонажем.')
     await db.transaction('rw', db.characters, db.conversations, db.messages, db.memories, async () => {
       await db.characters.put(updated)
       const oldChats = await db.conversations.where('characterId').equals(updated.id).toArray()
@@ -211,9 +222,10 @@ export default function App() {
     setCharacters((items) => items.map((item) => item.id === updated.id ? updated : item))
     setConversations(await db.conversations.orderBy('updatedAt').reverse().toArray())
     if (activeCharacter?.id === updated.id) setActiveCharacter(updated)
-    if (conversation && chats.some((chat) => chat.id === conversation.id)) {
-      setConversation(chats.find((chat) => chat.id === conversation.id) ?? null)
-      setMessages(history.filter((message) => message.conversationId === conversation.id))
+    if (conversation?.characterId === updated.id) {
+      const retained = chats.find((chat) => chat.id === conversation.id) ?? null
+      setConversation(retained)
+      setMessages(retained ? history.filter((message) => message.conversationId === retained.id) : [])
       setMemories(memory)
     }
     setEditingCharacter(null)
