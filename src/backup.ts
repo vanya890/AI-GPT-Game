@@ -6,10 +6,10 @@ const backupSchema = z.object({
   format: z.literal('ai-gpt-game-backup'),
   version: z.literal(1),
   exportedAt: z.number(),
-  characters: z.array(z.record(z.unknown())),
-  conversations: z.array(z.record(z.unknown())),
-  messages: z.array(z.record(z.unknown())),
-  memories: z.array(z.record(z.unknown())),
+  characters: z.array(z.record(z.string(), z.unknown())),
+  conversations: z.array(z.record(z.string(), z.unknown())),
+  messages: z.array(z.record(z.string(), z.unknown())),
+  memories: z.array(z.record(z.string(), z.unknown())),
 }).strict()
 
 export async function exportBackup(): Promise<Blob> {
@@ -36,7 +36,7 @@ export async function importBackup(file: File): Promise<void> {
   const characters = z.array(z.object({
     id: z.string().min(1), name: z.string().min(1), role: z.string(), description: z.string(),
     personality: z.string(), scenario: z.string(), greeting: z.string(), avatar: z.string(),
-    createdAt: z.number(), extensions: z.record(z.unknown()).optional(),
+    createdAt: z.number(), extensions: z.record(z.string(), z.unknown()).optional(),
   }).passthrough()).parse(data.characters) as Character[]
   const conversations = z.array(z.object({
     id: z.string().min(1), characterId: z.string().min(1), title: z.string(), updatedAt: z.number(),
